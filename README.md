@@ -5,6 +5,22 @@ It's a **desktop app** for Windows, and the same panel also works from your phon
 The game automation is [MAA (MaaAssistantArknights)](https://github.com/MaaAssistantArknights/MaaAssistantArknights);
 this project adds the app, emulator auto-start, a planner, a base rotation tool and more. Everything runs on your PC.
 
+![Home: farming with sanity, event stages and "also do" extras](docs/screenshots/home.webp)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/base.webp" alt="Base rotation grid with the 'What will happen' list"><br><sub><b>Base</b>: shift grid, in-game formations, drones, Rest Ops, auto-rotate</sub></td>
+    <td width="50%"><img src="docs/screenshots/picker.webp" alt="Operator picker with room, effect, rarity and class filters"><br><sub><b>Operator picker</b>: best for the room first, filters, drag & drop in the grid</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/recruitment.webp" alt="Recruitment with tag results"><br><sub><b>Recruitment</b>: 5★ tags when possible, Top Operator left for you</sub></td>
+    <td><img src="docs/screenshots/planner.webp" alt="Operator planner with stages and materials"><br><sub><b>Planner</b>: materials, best stages, farm until done</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/home-light.webp" alt="Light mode"><br><sub><b>Light mode</b>, and a random wallpaper every time you open the app</sub></td>
+  </tr>
+</table>
+
 > **Ban risk:** Yostar's Terms of Service forbid third-party automation, so no tool can promise you won't be banned.
 > MAA only reads the emulator screen and taps through ADB. It doesn't modify the game, its memory, or its network traffic.
 > This project never spends Originite Prime, and only uses Sanity Potions if you turn that on. Use at your own risk.
