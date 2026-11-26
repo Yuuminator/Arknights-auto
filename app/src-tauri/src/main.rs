@@ -9,7 +9,10 @@ use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use std::io::Write;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 fn project_root() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
@@ -53,6 +56,27 @@ fn start_server(root: &Path) -> std::io::Result<()> {
     cmd.spawn().map(|_| ())
 }
 
+/// Bring the window back from the tray.
+fn show_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+/// Ask the panel server to stop (same as Settings -> Stop server). Exit code 0 there means
+/// start-server.ps1 won't restart it.
+fn stop_server(port: u16) {
+    if let Ok(mut s) = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(800)) {
+        let _ = s.set_write_timeout(Some(Duration::from_secs(2)));
+        let _ = s.write_all(
+            format!("POST /api/shutdown HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes(),
+        );
+        std::thread::sleep(Duration::from_millis(300));
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -74,7 +98,7 @@ fn main() {
                 "window.__AK_DESKTOP = {{ port: {port}, problem: {:?} }};",
                 problem
             );
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Arknights Auto Daily")
                 .inner_size(1380.0, 880.0)
                 .min_inner_size(900.0, 600.0)
@@ -82,6 +106,45 @@ fn main() {
                 .initialization_script(&init)
                 .disable_drag_drop_handler() // let the page handle drag & drop itself
                 .build()?;
+
+            // Minimize (_) hides the window to the tray instead of the taskbar.
+            let w = window.clone();
+            window.on_window_event(move |e| {
+                if let WindowEvent::Resized(_) = e {
+                    if w.is_minimized().unwrap_or(false) {
+                        let _ = w.hide();
+                    }
+                }
+            });
+
+            // Tray icon: left-click opens the window, right-click shows the menu.
+            let open = MenuItem::with_id(app, "open", "Open Arknights Auto Daily", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Close the app (server keeps running)", true, None::<&str>)?;
+            let stop = MenuItem::with_id(app, "stop", "Stop server and close", true, None::<&str>)?;
+            let sep = PredefinedMenuItem::separator(app)?;
+            let menu = Menu::with_items(app, &[&open, &sep, &quit, &stop])?;
+            let mut tray = TrayIconBuilder::with_id("main")
+                .tooltip("Arknights Auto Daily")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(move |app, ev| match ev.id().as_ref() {
+                    "open" => show_window(app),
+                    "quit" => app.exit(0),
+                    "stop" => {
+                        stop_server(port);
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, ev| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+                        show_window(tray.app_handle());
+                    }
+                });
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.build(app)?;
             Ok(())
         })
         .run(tauri::generate_context!())

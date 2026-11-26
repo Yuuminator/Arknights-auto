@@ -182,7 +182,8 @@
 
   // grid size + order panel (remembered on this device)
   const SIZES = { M: 56, L: 68, XL: 82 };
-  let size = $state(localStorage.getItem("ak.baseSize") || "L");
+  const savedSize = (localStorage.getItem("ak.baseSize") || "").replace(/"/g, "");
+  let size = $state(SIZES[savedSize] ? savedSize : "L");
   let showOrder = $state(localStorage.getItem("ak.baseOrder") !== "0");
   $effect(() => { localStorage.setItem("ak.baseSize", size); localStorage.setItem("ak.baseOrder", showOrder ? "1" : "0"); });
 

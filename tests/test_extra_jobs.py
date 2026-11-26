@@ -44,7 +44,7 @@ def test_run_endpoint_accepts_extras(monkeypatch):
     got = {}
 
     def fake_submit(kind, stage="", times=None, drops=None, source="panel", potions=0,
-                    label=None, on_done=None, task_list=None):
+                    label=None, on_done=None, task_list=None, **kw):
         got.update(kind=kind, label=label, tasks=task_list)
         return SimpleNamespace(public=lambda: {"label": label})
     monkeypatch.setattr(appmod.runner, "submit", fake_submit)

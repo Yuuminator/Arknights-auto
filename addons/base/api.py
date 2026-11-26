@@ -92,7 +92,7 @@ async def skills(cid: str):
 
 
 # ------------------------------------------------------------------------------ running shifts
-def queue_shift(shift: int | None = None, source: str = "panel") -> dict:
+def queue_shift(shift: int | None = None, source: str = "panel", retry: bool = False) -> dict:
     p = bp.load()
     if shift is None:
         shift = bp.next_shift(p)
@@ -105,20 +105,33 @@ def queue_shift(shift: int | None = None, source: str = "panel") -> dict:
         raise ValueError("Fix the base plan first: " + bad[0])
     bp.export_maa(p)
     bp.mark_attempt()          # auto-rotate waits a full interval after any attempt
-    label = f"Base: shift {p['shifts'][shift]}"
+    label = f"Base: shift {p['shifts'][shift]}" + (" (retry)" if retry else "")
 
     def done(job):
         if job.state == "done":
             bp.mark_switched(shift)
             _runner._say(f"Base switched to shift {p['shifts'][shift]}.")
             _runner._emit({"type": "base"})
+        elif job.state == "failed" and not retry:
+            # stuck or failed (usually emulator lag): try once more right away with a fresh
+            # emulator, instead of waiting for the next interval. Not after you press Stop.
+            _runner._say(f"Base shift {p['shifts'][shift]} didn't finish ({job.message}). "
+                         "Retrying once with a restarted emulator.", "WARN")
+            try:
+                queue_shift(shift, source=job.source, retry=True)
+            except ValueError as e:
+                _runner._say(f"Couldn't retry: {e}", "WARN")
+        elif job.state == "failed":
+            _runner._say(f"Base shift {p['shifts'][shift]} failed again ({job.message}). "
+                         "Auto-rotate tries again at the next interval.", "ERROR")
 
     first = []
     if bp.formations(p):
         from .formations import tidy_step
         first = [tidy_step()]
     job = _runner.submit("base", source=source, label=label, on_done=done,
-                         task_list=[*first, start_up(), *bp.shift_tasks(p, shift)])
+                         task_list=[*first, start_up(), *bp.shift_tasks(p, shift)],
+                         restart_emulator=retry)
     return {"job": job.public(), "shift": shift, "label": p["shifts"][shift]}
 
 

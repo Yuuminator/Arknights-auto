@@ -64,6 +64,15 @@ RE_RECRUIT_PICK = re.compile(r"RecruitTagsSelected:\s*(.*)$")
 RE_RECRUIT_SPECIAL = re.compile(r"RecruitSpecialTag:\s*(.*)$")
 TOP_OPERATOR = ("Top Operator", "高级资深干员")
 RECRUIT_FILE = ROOT / "data" / "recruit.json"
+# [ADD-ON] Longest a job may run before it's treated as stuck and MAA is stopped.
+# A base shift normally takes 3-5 minutes; MAA can loop forever when the emulator lags
+# (e.g. tapping "Collect All" thousands of times), so every job gets a limit.
+TIMEOUTS = {
+    "base": 25 * 60, "recruit": 45 * 60, "scan": 30 * 60, "award": 15 * 60, "mall": 20 * 60,
+    "rewards": 30 * 60, "startup": 10 * 60, "close": 5 * 60, "annihilation": 90 * 60,
+    "farm": 4 * 3600, "daily": 4 * 3600,
+}
+
 RE_SANITY = re.compile(r"Current sanity:\s*(\d+)\s*/\s*(\d+)")
 RE_MISSION = re.compile(r"Mission started \((\d+) times?")
 RE_TASK = re.compile(r"INFO \]\s+(\w+) (Start|Completed|Error)\s*$")
@@ -89,6 +98,8 @@ class Job:
     drops: list[str] = field(default_factory=list)
     message: str = ""
     on_done: Callable[["Job"], None] | None = field(default=None, repr=False)
+    restart_emulator: bool = False   # restart the emulator first (retry after a stuck run)
+    timed_out: bool = False
 
     def public(self) -> dict:
         return {k: getattr(self, k) for k in
@@ -139,7 +150,7 @@ class Runner:
                drops: dict[str, int] | None = None, source: str = "panel",
                potions: int = 0, label: str | None = None,
                on_done: Callable[[Job], None] | None = None,
-               task_list: list[dict] | None = None) -> Job:
+               task_list: list[dict] | None = None, restart_emulator: bool = False) -> Job:
         if task_list is not None:            # caller built the MAA tasks (e.g. base shifts)
             built_label = label or kind
         else:
@@ -148,6 +159,7 @@ class Runner:
         with self._lock:
             job = Job(next(self._ids), kind, label, task_list, source)
             job.on_done = on_done
+            job.restart_emulator = restart_emulator
             self.queue.append(job)
         self._say(f"Queued: {label}  (from {source})")
         self._changed()
@@ -280,6 +292,13 @@ class Runner:
         self._changed()
         self._say("Making sure the emulator is running...")
         try:
+            if job.restart_emulator:
+                self._say("Restarting the emulator first (the last try got stuck)...", "WARN")
+                try:
+                    get_emulator().shutdown(log=lambda s: self._say(s))
+                except Exception as e:      # not supported / already off
+                    self._say(f"Couldn't close the emulator ({e}); continuing.", "WARN")
+                time.sleep(5)
             st = get_emulator().ensure_running(log=lambda s: self._say(s))
             write_maa_profile(st)
             self.emulator = st
@@ -335,7 +354,10 @@ class Runner:
             self._say(f"Running: {job.label}", source="MAA")
             code = self._run_cmd(job, ["maa", "run", task_name, "--batch", "-v"], parse=True)
 
-        if self._stop_requested:
+        if job.timed_out:
+            job.state = "failed"
+            job.message = f"Stuck - stopped after {TIMEOUTS.get(job.kind, 0) // 60} min (emulator lag?)"
+        elif self._stop_requested:
             job.state = "stopped"
         elif code == 0 and job.state == "running":
             job.state = "done"
@@ -355,6 +377,19 @@ class Runner:
                                 cwd=ROOT, env=os.environ.copy(), creationflags=NO_WINDOW)
         with self._lock:
             self._proc = proc
+        limit = TIMEOUTS.get(job.kind)
+        if limit and job.started:
+            def watchdog():
+                while proc.poll() is None:
+                    if time.time() - job.started > limit:
+                        job.timed_out = True
+                        self._say(f"'{job.label}' has run {limit // 60} min, far longer than normal - "
+                                  "MAA looks stuck (the emulator may be lagging). Stopping it.", "ERROR")
+                        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                                       capture_output=True, creationflags=NO_WINDOW)
+                        return
+                    time.sleep(5)
+            threading.Thread(target=watchdog, daemon=True, name="maa-watchdog").start()
         with open(logfile, "a", encoding="utf-8") as lf:
             for raw in iter(proc.stdout.readline, b""):
                 line = raw.decode("utf-8", errors="replace").rstrip()

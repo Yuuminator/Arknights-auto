@@ -23,7 +23,7 @@ def client(tmp_plan, monkeypatch):
     queued = []
 
     def fake_submit(kind, stage="", times=None, drops=None, source="panel", potions=0,
-                    label=None, on_done=None, task_list=None):
+                    label=None, on_done=None, task_list=None, **kw):
         queued.append({"kind": kind, "label": label, "source": source, "on_done": on_done, "tasks": task_list})
         return SimpleNamespace(public=lambda: {"label": label, "kind": kind})
 
