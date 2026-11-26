@@ -1,0 +1,9 @@
+{
+  "name": "Arknights Auto Daily",
+  "short_name": "Auto Daily",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d1016",
+  "theme_color": "#0d1016",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,0 +1,188 @@
+// Shared app state + the live WebSocket. Views read `app` directly (Svelte 5 runes).
+import { api, LoginRequired } from "./api.js";
+
+const WALLS = Array.from({ length: 7 }, (_, i) => `/wallpapers/wall-${i + 1}.webp`);
+const ls = {
+  get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+
+export const app = $state({
+  ready: false,
+  me: { local: false, authed: false, pin_set: false },
+  needLogin: false,
+  loginMsg: "",
+  view: "home",
+  jobs: { current: null, queue: [], history: [] },
+  emulator: null,
+  log: [],
+  sanity: { known: false },
+  settings: { use_potions: false, potion_max: 1 },
+  info: { presets: [], features: [], lan_urls: [] },
+  events: [],
+  toasts: [],
+  // bumped when the server says something changed, so open views reload
+  tick: { base: 0, plan: 0, inventory: 0, recruit: 0 },
+  // looks (saved on this device)
+  theme: ls.get("ak.themeMode", "system"),         // system | dark | light
+  wallOn: ls.get("ak.wallOn", true),
+  wallDim: ls.get("ak.wallDim2", 74),               // 0-95 % darkening (lightening in light mode) over the art
+  wall: "",
+  version: null,
+  update: null,
+});
+
+// ------------------------------------------------------------------ toasts
+let toastId = 0;
+export function toast(text, kind = "info", ms = 5000) {
+  const id = ++toastId;
+  app.toasts.push({ id, text, kind });
+  setTimeout(() => { app.toasts = app.toasts.filter((t) => t.id !== id); }, ms);
+}
+
+// ------------------------------------------------------------------ theme + wallpaper
+const mq = matchMedia("(prefers-color-scheme: dark)");
+export function applyTheme() {
+  const dark = app.theme === "dark" || (app.theme === "system" && mq.matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  localStorage.setItem("ak.theme", app.theme);        // read by index.html before first paint
+  ls.set("ak.themeMode", app.theme);
+}
+mq.addEventListener?.("change", applyTheme);
+export function setTheme(t) { app.theme = t; applyTheme(); }
+export function cycleTheme() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  setTheme(dark ? "light" : "dark");
+}
+export function pickWallpaper(next = false) {
+  const last = ls.get("ak.lastWall", -1);
+  let i = Math.floor(Math.random() * WALLS.length);
+  if (WALLS.length > 1 && (i === last || (next && WALLS[i] === app.wall))) i = (i + 1 + Math.floor(Math.random() * (WALLS.length - 1))) % WALLS.length;
+  ls.set("ak.lastWall", i);
+  app.wall = WALLS[i];
+}
+export function saveLooks() {
+  ls.set("ak.wallOn", app.wallOn);
+  ls.set("ak.wallDim2", app.wallDim);
+}
+export const savedPref = ls;
+
+// ------------------------------------------------------------------ loading
+export async function call(fn) {
+  try { return await fn(); }
+  catch (e) {
+    if (e instanceof LoginRequired) { app.needLogin = true; return null; }
+    throw e;
+  }
+}
+
+export async function refreshStatus() {
+  const s = await call(() => api("/api/status"));
+  if (!s) return;
+  app.jobs = s.jobs;
+  app.emulator = s.emulator;
+  app.log = s.log.slice(-400);
+}
+export async function refreshEmulator() {
+  if (document.hidden) return;
+  try { const s = await api("/api/status"); app.emulator = s.emulator; app.jobs = s.jobs; } catch { /* offline */ }
+}
+export async function refreshSanity() {
+  try { app.sanity = await api("/api/sanity"); } catch { /* keep old */ }
+}
+export async function saveSettings(body) {
+  try { app.settings = await api("/api/settings", body); }
+  catch (e) { toast(e.message, "bad"); }
+}
+export async function checkUpdate(manual = false) {
+  try {
+    app.update = await api("/api/update/check");
+    if (manual && !app.update.available) toast(app.update.message || "You're on the latest version.", "good");
+  } catch (e) { if (manual) toast(e.message, "bad"); }
+}
+
+export async function boot() {
+  app.me = await api("/api/me");
+  if (!app.me.authed) {
+    app.needLogin = true;
+    app.loginMsg = app.me.pin_set ? "Enter the PIN you set on your PC."
+      : "No PIN set yet. Open the app on your PC and set one in Settings.";
+    return;
+  }
+  app.needLogin = false;
+  const [info, settings, ver] = await Promise.all([
+    api("/api/info"), api("/api/settings"), api("/api/version").catch(() => null)]);
+  app.info = info;
+  app.settings = settings;
+  app.version = ver;
+  api("/api/events").then((r) => { app.events = r.events; }).catch(() => { app.events = []; });
+  // don't wait for the status: asking the emulator for its state can take a few seconds
+  refreshStatus().catch(() => {});
+  refreshSanity();
+  app.ready = true;
+  connectWs();
+  setInterval(refreshEmulator, 15000);
+  setTimeout(() => checkUpdate(false), 4000);
+}
+
+// ------------------------------------------------------------------ live updates
+let ws, wsRetry = 1000, wsDropped = false;
+function connectWs() {
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  ws.onopen = () => {
+    wsRetry = 1000;
+    if (wsDropped) {
+      // the server restarted (update, crash, restart): reload everything we show
+      wsDropped = false;
+      refreshStatus().catch(() => {});
+      refreshSanity();
+      for (const k of Object.keys(app.tick)) app.tick[k]++;
+    }
+  };
+  ws.onmessage = (m) => {
+    const ev = JSON.parse(m.data);
+    switch (ev.type) {
+      case "log":
+        app.log.push(ev);
+        if (app.log.length > 400) app.log.splice(0, app.log.length - 400);
+        break;
+      case "status": app.jobs = ev.status; break;
+      case "inventory": app.tick.inventory++; break;
+      case "plan_updated": case "plan_done": app.tick.plan++; break;
+      case "base": app.tick.base++; break;
+      case "recruit": app.tick.recruit++; break;
+      case "sanity": refreshSanity(); break;
+      case "job_done": {
+        const j = ev.job;
+        toast(`${j.label}: ${j.state}${j.message && j.message !== "Finished" ? ` (${j.message})` : ""}`,
+          j.state === "done" ? "good" : "bad");
+        refreshEmulator();
+        break;
+      }
+      case "task_error":
+        toast(`${ev.task} failed. If it's a new event stage, try "Last stage".`, "bad", 8000);
+        break;
+    }
+  };
+  ws.onclose = (e) => {
+    if (e.code === 4401) { app.needLogin = true; return; }
+    wsDropped = true;
+    setTimeout(connectWs, wsRetry);
+    wsRetry = Math.min(wsRetry * 2, 15000);
+  };
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && app.ready) { refreshStatus().catch(() => {}); refreshSanity(); }
+});
+
+// ------------------------------------------------------------------ jobs
+export async function startJob(body) {
+  try {
+    const r = await call(() => api("/api/run", body));
+    if (r) toast(`Queued: ${r.job.label}`);
+    return r;
+  } catch (e) { toast(e.message, "bad"); return null; }
+}
+export async function stopAll() {
+  try { await api("/api/stop", {}); } catch (e) { toast(e.message, "bad"); }
+}

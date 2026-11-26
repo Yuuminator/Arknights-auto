@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arknights Auto Daily</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d1016; color: #e9edf4; font: 14px "Segoe UI", system-ui, sans-serif; }
+  body { display: grid; place-items: center; }
+  .box { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  img { width: 72px; height: 72px; animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(.94); opacity: .75; } }
+  h1 { font-size: 18px; margin: 0; font-weight: 650; }
+  p { margin: 0; color: #8e98aa; max-width: 420px; line-height: 1.5; }
+  .bad { color: #ff7b72; }
+  @media (prefers-color-scheme: light) { html, body { background: #eef1f6; color: #141a24; } p { color: #5d6779; } }
+</style>
+</head>
+<body>
+<div class="box">
+  <img src="icon.png" alt="">
+  <h1>Arknights Auto Daily</h1>
+  <p id="msg">Starting the panel…</p>
+</div>
+<script>
+  const cfg = window.__AK_DESKTOP || { port: 8000, problem: "" };
+  const msg = document.getElementById("msg");
+  const url = `http://localhost:${cfg.port}/`;
+  if (cfg.problem) { msg.textContent = cfg.problem; msg.className = "bad"; }
+  else {
+    const t0 = Date.now();
+    (async function wait() {
+      try {
+        await fetch(`http://127.0.0.1:${cfg.port}/api/me`, { mode: "no-cors", cache: "no-store" });
+        location.replace(url);
+        return;
+      } catch { /* not up yet */ }
+      const s = Math.round((Date.now() - t0) / 1000);
+      if (s > 90) { msg.textContent = "The panel didn't start. Try Start.bat in the app folder to see what's wrong."; msg.className = "bad"; return; }
+      if (s > 6) msg.textContent = `Starting the panel… (${s}s, the first start can take a little while)`;
+      setTimeout(wait, 700);
+    })();
+  }
+</script>
+</body>
+</html>

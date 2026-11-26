@@ -1,0 +1,6 @@
+# [ADD-ON] Control panel settings. setup.ps1 copies this to server.toml (not committed).
+# The phone PIN is added here (as a hash) when you set it from the panel on the PC.
+
+[server]
+host = "0.0.0.0"   # "127.0.0.1" = PC only, no phone access
+port = 8000

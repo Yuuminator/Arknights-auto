@@ -1,0 +1,16 @@
+#! MAA connection profile options. The [connection] section (ADB path + port) is
+#! filled in automatically by the MuMu launcher add-on every run, which writes
+#! default.toml from this file. Lines starting with #! are dropped.
+
+[resource]
+global_resource = "YoStarEN"     # Global (EN) server UI/text
+user_resource = true             # [ADD-ON] load config/maa/resource (our Rest Ops step)
+
+[static_options]
+cpu_ocr = true                   # set to false and gpu_ocr = 0 to use the GPU for OCR
+
+[instance_options]
+touch_mode = "MaaTouch"
+deployment_with_pause = false
+adb_lite_enabled = false
+kill_adb_on_exit = false

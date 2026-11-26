@@ -1,0 +1,35 @@
+# Downloaded by setup.ps1 - never commit
+tools/*
+!tools/.gitkeep
+.venv/
+data/*
+!data/.gitkeep
+logs/*
+!logs/.gitkeep
+
+# Local config (secrets, PIN hash, machine paths). Commit only *.example.toml
+config/*.toml
+!config/*.example.toml
+config/maa/profiles/*.toml
+!config/maa/profiles/*.example.toml
+config/maa/cli.toml
+config/maa/tasks/_*.json
+config/maa/infrast/
+
+# Desktop app build output (the built "Arknights Auto Daily.exe" in the root IS committed)
+app/node_modules/
+app/src-tauri/target/
+app/src-tauri/gen/
+*.exe.old
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local dev tooling
+.claude/
+
+# OS
+Thumbs.db
+desktop.ini

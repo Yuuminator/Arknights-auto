@@ -1,0 +1,17 @@
+{
+  "name": "arknights-auto-daily",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^6.2.4",
+    "@tauri-apps/cli": "^2.12.6",
+    "svelte": "^5.59.2",
+    "vite": "^7.3.8"
+  }
+}

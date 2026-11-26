@@ -1,0 +1,221 @@
+"""[ADD-ON] "Update" button: get the newest version of this project from GitHub.
+
+- Version: the VERSION file in the project root (e.g. 2.0.0).
+- Where updates come from: data/update.json {"repo": "owner/name"} (set in Settings), or the
+  folder's git remote ("origin") if it's a git clone.
+- Check: reads VERSION from the repo's main (or master) branch.
+- Apply:
+    git clone  -> `git pull --ff-only`
+    ZIP install -> downloads the branch ZIP and copies it over the folder, keeping everything
+                   personal: config/*.toml, data/, logs/, tools/, .venv/.
+  Then Python packages are refreshed and the server restarts itself (start-server.ps1
+  starts it again because it exits with a non-zero code).
+"""
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+VERSION_FILE = ROOT / "VERSION"
+UPDATE_FILE = ROOT / "data" / "update.json"
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+RESTART_CODE = 3
+UA = {"User-Agent": "arknights-auto-daily-updater"}
+
+# never overwritten by an update (personal files and downloads)
+KEEP_DIRS = {"data", "logs", "tools", ".venv", ".git", "models", "node_modules"}
+REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+def current_version() -> str:
+    try:
+        return VERSION_FILE.read_text(encoding="utf-8").strip() or "0.0.0"
+    except OSError:
+        return "0.0.0"
+
+
+def _vtuple(v: str) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", v)[:3]) or (0,)
+
+
+def _git(*args: str, timeout: float = 60) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True,
+                          timeout=timeout, creationflags=NO_WINDOW)
+
+
+def _git_remote() -> str | None:
+    if not (ROOT / ".git").exists():
+        return None
+    try:
+        url = _git("remote", "get-url", "origin", timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r"github\.com[:/]+([^/]+/[^/]+?)(?:\.git)?/?$", url)
+    return m.group(1) if m else None
+
+
+def repo() -> str | None:
+    try:
+        r = json.loads(UPDATE_FILE.read_text(encoding="utf-8")).get("repo")
+        if r and REPO_RE.match(r):
+            return r
+    except (OSError, ValueError):
+        pass
+    return _git_remote()
+
+
+def set_repo(r: str) -> None:
+    r = (r or "").strip()
+    r = re.sub(r"^https?://github\.com/", "", r).removesuffix(".git").strip("/")
+    if r and not REPO_RE.match(r):
+        raise ValueError("Use the form owner/name, e.g. yourname/arknights-auto-daily.")
+    UPDATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    UPDATE_FILE.write_text(json.dumps({"repo": r}), encoding="utf-8")
+
+
+def _get(url: str, timeout: float = 20) -> bytes:
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def check() -> dict:
+    cur = current_version()
+    r = repo()
+    if not r:
+        return {"current": cur, "available": False, "repo": None,
+                "message": "Set the GitHub repository in Settings to get updates."}
+    last_err = None
+    for branch in ("main", "master"):
+        try:
+            latest = _get(f"https://raw.githubusercontent.com/{r}/{branch}/VERSION").decode().strip()
+        except Exception as e:  # 404 on one branch, offline, ...
+            last_err = e
+            continue
+        avail = _vtuple(latest) > _vtuple(cur)
+        return {"current": cur, "latest": latest, "available": avail, "repo": r, "branch": branch,
+                "message": f"Version {latest} is available." if avail else f"You're on the latest version ({cur})."}
+    return {"current": cur, "available": False, "repo": r,
+            "message": f"Couldn't check {r} for updates ({last_err})."}
+
+
+def _safe_members(z: zipfile.ZipFile, dest: Path):
+    for m in z.infolist():
+        target = (dest / m.filename).resolve()
+        if not str(target).startswith(str(dest.resolve())):
+            raise RuntimeError(f"unsafe path in the update: {m.filename}")
+        yield m
+
+
+def _keep(rel: Path) -> bool:
+    if not rel.parts:
+        return False
+    if rel.parts[0] in KEEP_DIRS or "node_modules" in rel.parts or "target" in rel.parts[:3]:
+        return True
+    # personal settings: config/**/*.toml except the *.example.toml templates
+    if rel.parts[0] == "config" and rel.suffix == ".toml" and not rel.name.endswith(".example.toml"):
+        return True
+    return False
+
+
+def _apply_zip(r: str, branch: str) -> int:
+    data = _get(f"https://codeload.github.com/{r}/zip/refs/heads/{branch}", timeout=120)
+    work = ROOT / "tools" / "downloads" / "update"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        z.extractall(work, members=list(_safe_members(z, work)))
+    tops = [p for p in work.iterdir() if p.is_dir()]
+    if len(tops) != 1:
+        raise RuntimeError("unexpected ZIP layout")
+    src = tops[0]
+    n = 0
+    for f in src.rglob("*"):
+        if not f.is_file():
+            continue
+        rel = f.relative_to(src)
+        if _keep(rel):
+            continue
+        dst = ROOT / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(f, dst)
+        n += 1
+    shutil.rmtree(work, ignore_errors=True)
+    return n
+
+
+def _refresh_packages() -> None:
+    uv = ROOT / "tools" / "uv" / "uv.exe"
+    py = ROOT / ".venv" / "Scripts" / "python.exe"
+    if uv.exists() and py.exists():
+        subprocess.run([str(uv), "pip", "install", "--python", str(py), "-r", str(ROOT / "requirements.txt")],
+                       cwd=ROOT, capture_output=True, timeout=600, creationflags=NO_WINDOW)
+
+
+def _unlock_exes() -> list[tuple[Path, Path]]:
+    """Windows locks a running .exe (the desktop app), but allows renaming it. Move them
+    aside so the update can write the new one; leftovers are removed on the next start."""
+    moved = []
+    for p in ROOT.glob("*.exe"):
+        old = p.with_name(p.name + ".old")
+        try:
+            if old.exists():
+                old.unlink()
+            p.rename(old)
+            moved.append((p, old))
+        except OSError:
+            pass
+    return moved
+
+
+def cleanup_old_exes() -> None:
+    for p in ROOT.glob("*.exe.old"):
+        try:
+            p.unlink()
+        except OSError:
+            pass          # still running; next time
+
+
+def apply() -> dict:
+    info = check()
+    if not info.get("repo"):
+        raise RuntimeError(info["message"])
+    if not info.get("available"):
+        return {"updated": False, "message": info["message"]}
+    branch = info.get("branch", "main")
+    moved = _unlock_exes()
+    try:
+        if (ROOT / ".git").exists() and _git_remote():
+            p = _git("pull", "--ff-only", "origin", branch, timeout=300)
+            if p.returncode != 0:
+                raise RuntimeError(f"git pull failed: {(p.stderr or p.stdout).strip()[:300]}")
+            how = "git pull"
+        else:
+            how = f"{_apply_zip(info['repo'], branch)} files"
+    finally:
+        for exe, old in moved:          # the update had no new exe (or failed): put it back
+            if not exe.exists():
+                try:
+                    old.rename(exe)
+                except OSError:
+                    pass
+    _refresh_packages()
+    restart_soon()
+    return {"updated": True, "version": info["latest"],
+            "message": f"Updated to {info['latest']} ({how}). Restarting…"}
+
+
+def restart_soon(delay: float = 1.5, code: int = RESTART_CODE) -> None:
+    """Exit after the HTTP reply is sent. start-server.ps1 starts the server again for any
+    non-zero exit code; exit code 0 means 'stop'."""
+    threading.Thread(target=lambda: (time.sleep(delay), os._exit(code)), daemon=True).start()

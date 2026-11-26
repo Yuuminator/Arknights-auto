@@ -1,0 +1,28 @@
+# [ADD-ON] Emulator settings. The installer copies this to emulator.toml (not committed).
+
+# Which emulator to start:
+#   "auto"        detect it (MuMu 12, then LDPlayer 9, then BlueStacks 5)  <- default
+#   "mumu"        MuMu Player 12
+#   "ldplayer"    LDPlayer 9
+#   "bluestacks"  BlueStacks 5
+#   "manual"      start the emulator yourself; we just connect to `address` below
+type = "auto"
+
+# Which instance (0 = the first / main one). MuMu & LDPlayer.
+vm_index = 0
+
+# Seconds to wait for Android to finish booting before giving up.
+boot_timeout = 180
+
+# Close the emulator after the scheduled daily run finishes.
+shutdown_after_daily = false
+
+# --- Only if auto-detect can't find your emulator -------------------------------
+mumu_manager = ""          # e.g. C:\Program Files\Netease\MuMuPlayerGlobal-12.0\nx_main\MuMuManager.exe
+ldplayer_dir = ""          # e.g. C:\LDPlayer\LDPlayer9
+bluestacks_dir = ""        # e.g. C:\Program Files\BlueStacks_nxt
+bluestacks_instance = ""   # e.g. Pie64 (empty = first instance)
+
+# --- "manual" mode ---------------------------------------------------------------
+address = "127.0.0.1:5555" # the emulator's ADB address
+adb_path = ""              # path to adb.exe (empty = find one)

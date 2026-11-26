@@ -1,0 +1,31 @@
+{
+    "AkRestOpsBegin": {
+        "doc": "[ADD-ON] From the base map: open Overview -> Rest Zones -> tap Rest Ops (puts tired, idle operators into free dorm beds).",
+        "algorithm": "JustReturn",
+        "next": ["AkRestOpsButton", "AkRestZonesTab", "AkBaseOverviewButton"]
+    },
+    "AkBaseOverviewButton": {
+        "doc": "Overview button on the base map (top left)",
+        "template": "AkBaseOverviewButton.png",
+        "roi": [0, 60, 330, 140],
+        "action": "ClickSelf",
+        "postDelay": 1500,
+        "next": ["AkRestOpsButton", "AkRestZonesTab"]
+    },
+    "AkRestZonesTab": {
+        "doc": "Rest Zones tab (not selected yet) at the top right of the Overview",
+        "template": "AkRestZonesTab.png",
+        "roi": [960, 0, 320, 100],
+        "action": "ClickSelf",
+        "postDelay": 1500,
+        "next": ["AkRestOpsButton"]
+    },
+    "AkRestOpsButton": {
+        "doc": "Rest Ops button at the bottom right of the Rest Zones tab",
+        "template": "AkRestOpsButton.png",
+        "roi": [990, 590, 290, 130],
+        "action": "ClickSelf",
+        "postDelay": 2500,
+        "next": ["Stop"]
+    }
+}

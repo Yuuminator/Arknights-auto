@@ -1,0 +1,57 @@
+# [MAA] Daily routine. Run with:  maa run daily   (run-daily.ps1 does this for you)
+# Every task below is a built-in MAA task; see https://docs.maa.plus/en-us/protocol/integration.html
+
+# 1. Open Arknights inside the emulator (the emulator itself is started by our MuMu add-on)
+[[tasks]]
+name = "Start game"
+type = "StartUp"
+params = { client_type = "YoStarEN", start_game_enabled = true }
+
+# 2. Base (RIIC) - TURNED OFF. Mode 0 lets MAA rearrange your operators with its own picks.
+#    To turn back on, remove the leading "# " from the lines below (ideally switch to
+#    mode = 10000 with your own plan so MAA keeps your layout).
+# [[tasks]]
+# name = "Base"
+# type = "Infrast"
+# [tasks.params]
+# mode = 0
+# facility = ["Mfg", "Trade", "Power", "Control", "Reception", "Office", "Dorm"]
+# drones = "Money"               # _NotUse | Money | SyntheticJade | CombatRecord | PureGold | OriginStone | Chip
+# threshold = 0.3                # swap operators out below this morale
+# dorm_trust_enabled = true
+# replenish = false
+
+# 3. Spend sanity. Change `stage` to farm something else ("" = last stage played).
+[[tasks]]
+name = "Spend sanity"
+type = "Fight"
+[tasks.params]
+stage = "1-7"
+medicine = 0                     # never use Sanity Potions
+stone = 0                        # never use Originite Prime
+series = 0                       # repeat count per battle: 0 = auto (biggest 1-6x your sanity allows)
+server = "US"                    # Global server drop reporting region
+client_type = "YoStarEN"         # lets MAA restart the game if it crashes
+
+# 4. Credit store + friend visits
+[[tasks]]
+name = "Credit store & friends"
+type = "Mall"
+[tasks.params]
+visit_friends = true
+shopping = true
+buy_first = []
+blacklist = []
+force_shopping_if_credit_full = true
+
+# 5. Daily / weekly mission rewards and mail
+[[tasks]]
+name = "Rewards"
+type = "Award"
+params = { award = true, mail = true }
+
+# 6. Close the game
+[[tasks]]
+name = "Close game"
+type = "CloseDown"
+params = { client_type = "YoStarEN" }

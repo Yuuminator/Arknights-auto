@@ -1,0 +1,296 @@
+"""[ADD-ON] Base tab endpoints + the shift runner / auto-rotation."""
+from __future__ import annotations
+
+import asyncio
+import threading
+import time
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from server.maa.tasks import start_up
+
+from . import plan as bp
+
+router = APIRouter(prefix="/api/base")
+_runner = None          # set by server.app (avoids a circular import)
+
+
+def attach(runner) -> None:
+    global _runner
+    _runner = runner
+    threading.Thread(target=_auto_loop, daemon=True, name="base-auto").start()
+
+
+@router.get("/plan")
+def get_plan():
+    p = bp.load()
+    return {"plan": p, "problems": bp.problems(p), "room_types": {
+        t: {"label": v[2], "max_slots": v[3], "products": bp.PRODUCTS.get(t)} for t, v in bp.ROOM_TYPES.items()}}
+
+
+class PlanBody(BaseModel):
+    plan: dict
+
+
+@router.put("/plan")
+def put_plan(body: PlanBody, source: str = "panel"):
+    p = bp.save(body.plan)
+    bp.export_maa(p)
+    if source != "panel" and _runner:
+        # changed from outside this page (e.g. filled in for you): open Base tabs reload
+        _runner._emit({"type": "base"})
+    return {"plan": p, "problems": bp.problems(p)}
+
+
+@router.post("/reset")
+def reset():
+    p = bp.save(bp.default_plan())
+    return {"plan": p, "problems": []}
+
+
+@router.get("/operators")
+async def operators():
+    """Every operator for the picker, owned ones first (from MAA's operator scan)."""
+    def work():
+        from addons.planner import inventory
+        from addons.planner.costs import operators as ops, rarity_index
+        owned = inventory._read().get("operators", {}).get("owned", {})
+        out = [{"id": cid, "name": c["name"], "stars": rarity_index(c) + 1,
+                "class": c.get("profession", "").title(), "owned": cid in owned,
+                "maa": bool(bp.zh_name(cid))}
+               for cid, c in ops().items()]
+        # Safety net: operators MAA knows (its list updates with `maa hot-update`) but the
+        # game-data download doesn't have yet. Only ones with an English name, i.e. on Global.
+        known = {o["id"] for o in out}
+        for cid, c in bp._names().items():
+            if (cid.startswith("char_") and cid not in known and c.get("name_en")
+                    and c.get("profession") not in ("TOKEN", "TRAP") and c.get("rarity")):
+                out.append({"id": cid, "name": c["name_en"], "stars": int(c["rarity"]),
+                            "class": c.get("profession", "").title(), "owned": cid in owned, "maa": True})
+        # base-skill tags for the picker's room / effect filters
+        from .skills import EFFECTS, operator_tags
+        tags = operator_tags(owned)
+        empty = {"rooms": [], "effects": [], "rooms_now": [], "effects_now": []}
+        for o in out:
+            o.update(tags.get(o["id"], empty))
+        out.sort(key=lambda o: (not o["owned"], o["name"].lower()))
+        return out, [{"key": k, "label": label} for k, label, _ in EFFECTS]
+    ops_, effects = await asyncio.to_thread(work)
+    return {"operators": ops_, "effects": effects}
+
+
+@router.get("/skills/{cid}")
+async def skills(cid: str):
+    """Base skills for the hover card; marks the version your operator has (from the scan)."""
+    from addons.planner import inventory
+    from .skills import skills_for
+    if not cid.startswith("char_") or len(cid) > 64:
+        raise HTTPException(404)
+    owned = inventory.owned_operator(cid)
+    return {"id": cid, "owned": owned, "skills": await asyncio.to_thread(skills_for, cid, owned)}
+
+
+# ------------------------------------------------------------------------------ running shifts
+def queue_shift(shift: int | None = None, source: str = "panel") -> dict:
+    p = bp.load()
+    if shift is None:
+        shift = bp.next_shift(p)
+    if not 0 <= shift < len(p["shifts"]):
+        raise ValueError(f"There's no shift {shift + 1}.")
+    if not bp.used_types(p):
+        raise ValueError("The base plan is empty. Fill in the Base tab first.")
+    bad = bp.problems(p)
+    if bad:
+        raise ValueError("Fix the base plan first: " + bad[0])
+    bp.export_maa(p)
+    bp.mark_attempt()          # auto-rotate waits a full interval after any attempt
+    label = f"Base: shift {p['shifts'][shift]}"
+
+    def done(job):
+        if job.state == "done":
+            bp.mark_switched(shift)
+            _runner._say(f"Base switched to shift {p['shifts'][shift]}.")
+            _runner._emit({"type": "base"})
+
+    first = []
+    if bp.formations(p):
+        from .formations import tidy_step
+        first = [tidy_step()]
+    job = _runner.submit("base", source=source, label=label, on_done=done,
+                         task_list=[*first, start_up(), *bp.shift_tasks(p, shift)])
+    return {"job": job.public(), "shift": shift, "label": p["shifts"][shift]}
+
+
+class ShiftBody(BaseModel):
+    shift: int | None = None     # 0-based row; None = next shift
+
+
+@router.post("/run")
+def run(body: ShiftBody):
+    try:
+        return queue_shift(body.shift)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.get("/order")
+def order(shift: int = 0):
+    """The steps MAA will take for a shift, for the Base tab's 'Order' card."""
+    p = bp.load()
+    shift = max(0, min(len(p["shifts"]) - 1, shift))
+    steps = bp.order_steps(p, shift)
+    return {"shift": shift, "label": p["shifts"][shift], "steps": steps,
+            "minutes": round(sum(s["secs"] for s in steps) / 60, 1)}
+
+
+class MarkBody(BaseModel):
+    shift: int
+    auto: bool = True     # also turn auto-rotate on, so it continues from the next shift
+
+
+@router.post("/mark")
+def mark_done(body: MarkBody):
+    """You set this shift in the game yourself: record it as done now, so auto-rotate
+    does the NEXT shift one interval from now (instead of redoing this one)."""
+    p = bp.load()
+    if not 0 <= body.shift < len(p["shifts"]):
+        raise HTTPException(400, "No such shift.")
+    bp.mark_switched(body.shift)
+    p = bp.load()
+    if body.auto and not p["auto"]:
+        p["auto"] = True
+        p = bp.save(p)
+    nxt = (body.shift + 1) % len(p["shifts"])
+    when = time.strftime("%a %H:%M", time.localtime(p["state"]["last_switch"] + p["interval_hours"] * 3600))
+    msg = (f"Marked shift {p['shifts'][body.shift]} as done. "
+           + (f"Auto-rotate will do shift {p['shifts'][nxt]} around {when}." if p["auto"]
+              else f"Next is shift {p['shifts'][nxt]} (auto-rotate is off)."))
+    if _runner:
+        _runner._say(msg)
+        _runner._emit({"type": "base"})
+    return {"plan": p, "message": msg}
+
+
+class RestOpsBody(BaseModel):
+    rest_ops: bool
+
+
+@router.post("/rest-ops")
+def set_rest_ops(body: RestOpsBody):
+    p = bp.load()
+    p["rest_ops"] = body.rest_ops
+    p = bp.save(p)
+    bp.export_maa(p)
+    return {"plan": p}
+
+
+class FormationsBody(BaseModel):
+    formations: bool
+
+
+@router.post("/formations")
+def set_formations(body: FormationsBody):
+    p = bp.load()
+    p["formations"] = body.formations
+    p = bp.save(p)
+    bp.export_maa(p)
+    return {"plan": p, "problems": bp.problems(p)}
+
+
+@router.post("/formations/check")
+def check_formations(body: ShiftBody):
+    """Look-only: open the game, go to the formation screen and report what a shift
+    would tap. Swaps nothing."""
+    from . import formations as fm
+    p = bp.load()
+    shift = bp.next_shift(p) if body.shift is None else body.shift
+    if not 0 <= shift < len(p["shifts"]):
+        raise HTTPException(400, "No such shift.")
+    if shift >= fm.MAX_FORMATIONS:
+        raise HTTPException(400, f"The game only keeps {fm.MAX_FORMATIONS} formations per room.")
+    job = _runner.submit("base", label=f"Check formations for shift {p['shifts'][shift]} (look only)",
+                         task_list=[fm.tidy_step(), start_up(),
+                                    {"name": "Back to the base", "type": "Custom",
+                                     "params": {"task_names": ["InfrastBegin"]}},
+                                    fm.step(p, shift, dry=True)])
+    return {"job": job.public(), "shift": shift}
+
+
+class DronesBody(BaseModel):
+    room: str | None = None      # a factory / trading post id, or None = don't use drones
+
+
+@router.post("/drones")
+def set_drones(body: DronesBody):
+    p = bp.load()
+    p["drones_room"] = body.room
+    p = bp.save(p)
+    if body.room and p["drones_room"] != body.room:
+        raise HTTPException(400, "Drones can only go to a factory or trading post.")
+    bp.export_maa(p)
+    return {"plan": p}
+
+
+class AutoBody(BaseModel):
+    auto: bool
+
+
+@router.post("/auto")
+def set_auto(body: AutoBody):
+    p = bp.load()
+    p["auto"] = body.auto
+    p = bp.save(p)
+    _runner._say("Base auto-rotation " + (f"on: next shift every {p['interval_hours']} h "
+                                           "while the panel is running." if body.auto else "off."))
+    return {"plan": p}
+
+
+def is_due(p: dict, now: float) -> bool:
+    last = max(p["state"]["last_switch"] or 0, p["state"].get("last_attempt") or 0)
+    return not last or now - last >= p["interval_hours"] * 3600
+
+
+def pause_auto(reason: str) -> None:
+    """Turn auto-rotation off (e.g. when you press Stop) so it can't restart MAA."""
+    p = bp.load()
+    if p["auto"]:
+        p["auto"] = False
+        bp.save(p)
+        if _runner:
+            _runner._say(f"Base auto-rotation turned off ({reason}). Turn it back on in the Base tab.", "WARN")
+            _runner._emit({"type": "base"})
+
+
+def _keep_awake(on: bool) -> None:
+    """While auto-rotation is on, ask Windows not to go to sleep (the screen may still
+    turn off). Sleep would pause the panel, so shifts would wait until the PC wakes."""
+    try:
+        import ctypes
+        ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(
+            ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if on else 0))
+    except Exception:
+        pass
+
+
+def _auto_loop() -> None:
+    """Every minute: if auto-rotation is on and a shift is due, queue the next one.
+    'Due' counts from the last attempt too, so a shift that failed or was stopped is
+    NOT retried every minute - it waits for the next interval."""
+    while True:
+        time.sleep(60)
+        try:
+            p = bp.load()
+            _keep_awake(bool(p["auto"]))
+            if not p["auto"] or _runner is None:
+                continue
+            due = is_due(p, time.time())
+            busy = any(j["kind"] == "base" for j in
+                       ([_runner.status()["current"]] if _runner.status()["current"] else [])
+                       + _runner.status()["queue"])
+            if due and not busy:
+                queue_shift(None, source="auto")
+        except Exception as e:  # keep the loop alive
+            if _runner:
+                _runner._say(f"Base auto-rotation: {e}", "WARN")
