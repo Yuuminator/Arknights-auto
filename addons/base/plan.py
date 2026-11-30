@@ -137,6 +137,11 @@ def normalize(plan: dict) -> dict:
                   "last_switch": st.get("last_switch"), "last_attempt": st.get("last_attempt")}
     p["auto"] = bool(p.get("auto"))
     p["formations"] = bool(p.get("formations"))
+    p["sleep_between"] = bool(p.get("sleep_between"))
+    try:
+        p["sleep_idle_minutes"] = max(1, min(120, int(p.get("sleep_idle_minutes") or 10)))
+    except (TypeError, ValueError):
+        p["sleep_idle_minutes"] = 10
     ids = {r["id"] for r in rooms if r["type"] in ("manufacture", "trading")}
     p["drones_room"] = p.get("drones_room") if p.get("drones_room") in ids else None
     p["version"] = 1

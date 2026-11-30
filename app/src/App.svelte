@@ -19,6 +19,12 @@
   const TITLES = { home: "Home", recruit: "Recruitment", base: "Base rotation", planner: "Operator planner", settings: "Settings" };
 
   let pin = $state("");
+  let now = $state(Date.now());
+  setInterval(() => (now = Date.now()), 500);
+  async function cancelSleep() {
+    app.sleepUntil = 0;
+    try { await api("/api/base/sleep/cancel", {}); } catch { /* server asleep or gone */ }
+  }
   let loginErr = $state("");
   let bootErr = $state("");
 
@@ -142,6 +148,15 @@
   </div>
 {/if}
 
+{#if app.sleepUntil}
+  {@const left = Math.max(0, Math.ceil((app.sleepUntil - now) / 1000))}
+  <div class="sleepbar" role="alert">
+    <Icon name="moon" size={16} />
+    <span>Shift done and nobody's using the PC: <b>going to sleep in {left} s</b>. Windows wakes it for the next shift.</span>
+    <button class="btn sm" onclick={cancelSleep}>Cancel</button>
+  </div>
+{/if}
+
 <div class="toasts" aria-live="polite">
   {#each app.toasts as t (t.id)}
     <div class="toast {t.kind}">{t.text}</div>
@@ -194,6 +209,10 @@
   .login-box input { text-align: center; font-size: 22px; letter-spacing: .3em; min-height: 44px; }
   .err { color: var(--bad); }
 
+  .sleepbar { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px;
+    padding: 9px 12px 9px 14px; border-radius: 12px; background: var(--solid); border: 1px solid color-mix(in srgb, var(--maa) 55%, var(--line-2));
+    box-shadow: 0 14px 34px rgba(0,0,0,.4); font-size: 13px; max-width: calc(100vw - 24px); }
+  .sleepbar b { color: var(--accent); }
   .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 50; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
   .toast { pointer-events: auto; max-width: 420px; padding: 9px 13px; border-radius: 11px; font-size: 13px;
     background: var(--solid); border: 1px solid var(--line-2); box-shadow: var(--shade); animation: slide .2s ease; }

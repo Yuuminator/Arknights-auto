@@ -166,13 +166,25 @@ def test_mark_done_starts_auto_from_next_shift(client):
     assert client.post("/api/base/mark", json={"shift": 9}).status_code == 400
 
 
-def test_stop_turns_auto_rotate_off(client):
+def test_stopping_a_base_shift_turns_auto_rotate_off(client, monkeypatch):
     p = filled_plan()
     p["auto"] = True
     client.put("/api/base/plan", json={"plan": p})
     base_api._runner = appmod.runner
+    monkeypatch.setattr(appmod.runner, "active_kinds", lambda: {"base"})
     client.post("/api/stop")
     assert bp.load()["auto"] is False
+
+
+def test_stopping_other_jobs_keeps_auto_rotate_on(client, monkeypatch):
+    # the real case: stopping a recruitment must not cancel tonight's base shifts
+    p = filled_plan()
+    p["auto"] = True
+    client.put("/api/base/plan", json={"plan": p})
+    base_api._runner = appmod.runner
+    monkeypatch.setattr(appmod.runner, "active_kinds", lambda: {"recruit"})
+    client.post("/api/stop")
+    assert bp.load()["auto"] is True
 
 
 def test_empty_plan_refuses_to_run(client):

@@ -19,7 +19,7 @@
   async function run() {
     busy = true;
     try {
-      const r = await call(() => api("/api/recruit", { times: Math.max(1, Math.min(20, +times || 4)), expedite }));
+      const r = await call(() => api("/api/recruit", { times: Math.max(1, Math.min(999, +times || 4)), expedite }));
       if (r) toast(`Queued: ${r.job.label}`);
     } catch (e) { toast(e.message, "bad"); }
     busy = false;
@@ -39,7 +39,7 @@
       <li>Finished recruitments are collected first.</li>
     </ul>
     <div class="opts">
-      <label class="row">Recruit <input type="number" min="1" max="20" bind:value={times} aria-label="How many recruitments" /> times</label>
+      <label class="row">Recruit <input type="number" min="1" max="999" bind:value={times} aria-label="How many recruitments" /> times</label>
       <label class="switch"><input type="checkbox" bind:checked={expedite} /> Use Expedited Plans</label>
     </div>
     <p class="muted small">

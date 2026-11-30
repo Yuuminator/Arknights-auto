@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from server.maa.tasks import start_up
 
 from . import plan as bp
+from .sleeper import SLEEPER, wake_timers_allowed
 
 router = APIRouter(prefix="/api/base")
 _runner = None          # set by server.app (avoids a circular import)
@@ -19,6 +20,7 @@ _runner = None          # set by server.app (avoids a circular import)
 def attach(runner) -> None:
     global _runner
     _runner = runner
+    SLEEPER.start_monitor()
     threading.Thread(target=_auto_loop, daemon=True, name="base-auto").start()
 
 
@@ -26,7 +28,13 @@ def attach(runner) -> None:
 def get_plan():
     p = bp.load()
     return {"plan": p, "problems": bp.problems(p), "room_types": {
-        t: {"label": v[2], "max_slots": v[3], "products": bp.PRODUCTS.get(t)} for t, v in bp.ROOM_TYPES.items()}}
+        t: {"label": v[2], "max_slots": v[3], "products": bp.PRODUCTS.get(t)} for t, v in bp.ROOM_TYPES.items()},
+        "sleep": _sleep_info(p)}
+
+
+def _sleep_info(p: dict) -> dict:
+    return {"wake_timers": wake_timers_allowed() if p.get("sleep_between") else None,
+            "next_wake": SLEEPER.scheduled, "counting": SLEEPER.counting}
 
 
 class PlanBody(BaseModel):
@@ -112,6 +120,7 @@ def queue_shift(shift: int | None = None, source: str = "panel", retry: bool = F
             bp.mark_switched(shift)
             _runner._say(f"Base switched to shift {p['shifts'][shift]}.")
             _runner._emit({"type": "base"})
+            _maybe_sleep()
         elif job.state == "failed" and not retry:
             # stuck or failed (usually emulator lag): try once more right away with a fresh
             # emulator, instead of waiting for the next interval. Not after you press Stop.
@@ -124,6 +133,7 @@ def queue_shift(shift: int | None = None, source: str = "panel", retry: bool = F
         elif job.state == "failed":
             _runner._say(f"Base shift {p['shifts'][shift]} failed again ({job.message}). "
                          "Auto-rotate tries again at the next interval.", "ERROR")
+            _maybe_sleep()
 
     first = []
     if bp.formations(p):
@@ -245,6 +255,55 @@ def set_drones(body: DronesBody):
     return {"plan": p}
 
 
+class SleepBody(BaseModel):
+    sleep_between: bool
+    idle_minutes: int | None = None
+
+
+@router.post("/sleep")
+def set_sleep(body: SleepBody):
+    """Sleep between shifts: Windows wakes the PC for each shift, and it goes back to sleep
+    afterwards - but only if the app woke it and nobody is using it."""
+    p = bp.load()
+    p["sleep_between"] = body.sleep_between
+    if body.idle_minutes is not None:
+        p["sleep_idle_minutes"] = body.idle_minutes
+    p = bp.save(p)
+    SLEEPER.ensure(_next_due(p), p["sleep_between"] and p["auto"])
+    msg = ("Sleep between shifts on: the PC wakes for each shift and sleeps again if nobody is using it."
+           if p["sleep_between"] else "Sleep between shifts off: the PC stays awake while auto-rotate is on.")
+    if _runner:
+        _runner._say(msg)
+    return {"plan": p, "sleep": _sleep_info(p), "message": msg}
+
+
+@router.post("/sleep/cancel")
+def cancel_sleep():
+    return {"cancelled": SLEEPER.cancel()}
+
+
+def _busy() -> bool:
+    if _runner is None:
+        return False
+    st = _runner.status()
+    return bool(st["current"] or st["queue"])
+
+
+def _maybe_sleep() -> None:
+    if _runner is None:
+        return
+    p = bp.load()
+    SLEEPER.ensure(_next_due(p), p["sleep_between"] and p["auto"])
+    SLEEPER.after_shift(p, _busy, lambda text, level="INFO": _runner._say(text, level), _runner._emit)
+
+
+def _next_due(p: dict) -> float | None:
+    if not p["auto"]:
+        return None
+    last = max(p["state"]["last_switch"] or 0, p["state"].get("last_attempt") or 0)
+    return (last + p["interval_hours"] * 3600) if last else time.time()
+
+
 class AutoBody(BaseModel):
     auto: bool
 
@@ -295,7 +354,10 @@ def _auto_loop() -> None:
         time.sleep(60)
         try:
             p = bp.load()
-            _keep_awake(bool(p["auto"]))
+            # stay awake while auto-rotate is on - unless "sleep between shifts" is on, then
+            # only while a job runs (Windows' wake task brings the PC back for each shift)
+            _keep_awake(bool(p["auto"]) and (not p["sleep_between"] or _busy()))
+            SLEEPER.ensure(_next_due(p), p["sleep_between"] and p["auto"])
             if not p["auto"] or _runner is None:
                 continue
             due = is_due(p, time.time())

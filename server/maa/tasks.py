@@ -53,6 +53,15 @@ def annihilation(times: int | None = None, potions: int = 0) -> dict:
         "server": "US", "client_type": CLIENT}}
 
 
+RECRUIT_MAX = 999
+
+
+def recruit_timeout(times: int) -> int:
+    """Stuck-job limit for a recruitment batch: 10 min + 1 min per recruit, at least 45 min.
+    (One expedited recruit takes ~20-40 s.)"""
+    return max(45 * 60, 10 * 60 + int(times) * 60)
+
+
 def recruit(times: int = 4, expedite: bool = True) -> dict:
     """Recruitment: best tags (5★ if any combination guarantees it, otherwise the best there is),
     9:00 timer. Level 6 (Top Operator) is NOT in the list, so MAA leaves that slot alone and

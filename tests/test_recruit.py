@@ -40,3 +40,10 @@ def test_reads_slots_and_warns_on_top_operator(tmp_path, monkeypatch):
     assert rep["slots"][1]["left"] is True and "Top Operator" in rep["slots"][1]["tags"]
     assert rep["warnings"] and said[0][0] == "WARN"
     assert (tmp_path / "recruit.json").exists()
+
+
+def test_big_batches_get_a_longer_stuck_limit():
+    from server.maa import tasks
+    assert tasks.recruit_timeout(20) == 45 * 60          # small batches keep the old limit
+    assert tasks.recruit_timeout(200) == 210 * 60        # 10 min + 1 min per recruit
+    assert tasks.recruit(200)["params"]["times"] == 200  # no hidden cap of 20

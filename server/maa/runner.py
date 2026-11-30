@@ -10,6 +10,7 @@ selector event loop on Windows, which cannot spawn asyncio subprocesses.
 """
 from __future__ import annotations
 
+import copy
 import itertools
 import json
 import os
@@ -75,9 +76,13 @@ TIMEOUTS = {
 
 RE_SANITY = re.compile(r"Current sanity:\s*(\d+)\s*/\s*(\d+)")
 RE_MISSION = re.compile(r"Mission started \((\d+) times?")
-RE_TASK = re.compile(r"INFO \]\s+(\w+) (Start|Completed|Error)\s*$")
+RE_TASK = re.compile(r"(?:INFO|WARN|ERROR)\s*\]\s+(\w+) (Start|Completed|Error)\s*$")
 RE_DROPS = re.compile(r"Drops:\s*(.+)$")
 RE_SCAN = re.compile(r"INFO \]\s+(Depot|OperBox): (\{.*)$")
+RE_RECONNECT = re.compile(r"Reconnect (\d+) times?")
+FREEZE_RECONNECTS = 3        # "Reconnect 2 times" = 3rd try in a row: MuMu isn't answering
+FREEZE_SCREENCAPS = 3        # ScreencapFailed this many times: MAA can't see the game
+SILENCE_LIMIT = 15 * 60      # no output at all for this long: frozen (fights log every few min)
 RE_LEVEL = re.compile(r"\]?\s*\[[\d\- :]+\s+(INFO|WARN|ERROR|DEBUG|TRACE)\s*\]")
 
 
@@ -100,6 +105,20 @@ class Job:
     on_done: Callable[["Job"], None] | None = field(default=None, repr=False)
     restart_emulator: bool = False   # restart the emulator first (retry after a stuck run)
     timed_out: bool = False
+    timeout: int | None = None       # stuck-job limit (s); None = TIMEOUTS[kind]
+    frozen: str = ""                 # why we think the emulator froze ("" = it didn't)
+    is_retry: bool = False
+    # progress, so a retry only redoes what's left
+    task_state: list[str] = field(default_factory=list)   # per started MAA task: running|done|error
+    task_runs: int = 0               # fights started in the current task
+    task_recruits: int = 0           # recruits started in the current task
+    reconnects: int = 0
+    screencap_fails: int = 0
+    last_output: float = 0.0
+
+    @property
+    def limit(self) -> int | None:
+        return self.timeout or TIMEOUTS.get(self.kind)
 
     def public(self) -> dict:
         return {k: getattr(self, k) for k in
@@ -150,7 +169,8 @@ class Runner:
                drops: dict[str, int] | None = None, source: str = "panel",
                potions: int = 0, label: str | None = None,
                on_done: Callable[[Job], None] | None = None,
-               task_list: list[dict] | None = None, restart_emulator: bool = False) -> Job:
+               task_list: list[dict] | None = None, restart_emulator: bool = False,
+               timeout: int | None = None, front: bool = False, is_retry: bool = False) -> Job:
         if task_list is not None:            # caller built the MAA tasks (e.g. base shifts)
             built_label = label or kind
         else:
@@ -160,11 +180,18 @@ class Runner:
             job = Job(next(self._ids), kind, label, task_list, source)
             job.on_done = on_done
             job.restart_emulator = restart_emulator
-            self.queue.append(job)
+            job.timeout = timeout
+            job.is_retry = is_retry
+            (self.queue.appendleft if front else self.queue.append)(job)
         self._say(f"Queued: {label}  (from {source})")
         self._changed()
         self._wake.set()
         return job
+
+    def active_kinds(self) -> set[str]:
+        """Kinds of the running and queued jobs."""
+        with self._lock:
+            return {j.kind for j in ([self.current] if self.current else []) + list(self.queue)}
 
     def stop(self) -> bool:
         """Stop the running job and clear the queue."""
@@ -245,6 +272,58 @@ class Runner:
                 "history": [j.public() for j in self.history],
             }
 
+    # ---------------------------------------------------------------- frozen emulator
+    def _freeze(self, job: Job, why: str) -> None:
+        """MuMu froze or dropped: stop MAA now (instead of waiting for the time limit)."""
+        if job.frozen or self._stop_requested:
+            return
+        job.frozen = why
+        self._say(f"'{job.label}': {why}. Stopping it.", "ERROR")
+        proc = self._proc
+        if proc and proc.poll() is None:
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                           capture_output=True, creationflags=NO_WINDOW)
+
+    @staticmethod
+    def remaining_tasks(job: Job) -> list[dict] | None:
+        """What a retry still has to do: tasks that didn't finish, with fights / recruits
+        already done taken off. Game start-up is always kept (the emulator restarts)."""
+        if job.tasks is None:
+            return None
+        left = []
+        for i, t in enumerate(job.tasks):
+            state = job.task_state[i] if i < len(job.task_state) else "todo"
+            if t.get("type") == "StartUp":
+                left.append(t)
+                continue
+            if state == "done":
+                continue
+            t = copy.deepcopy(t)
+            if state == "running":
+                params = t.get("params", {})
+                if t.get("type") in ("Fight", "Recruit") and params.get("times"):
+                    params["times"] -= job.task_runs if t["type"] == "Fight" else job.task_recruits
+                    if params["times"] <= 0:
+                        continue
+            left.append(t)
+        return left
+
+    def _retry_if_frozen(self, job: Job) -> bool:
+        """Any job (base shifts have their own retry) that failed because the emulator froze
+        or got stuck: restart the emulator and try once more with what's left."""
+        if (job.kind == "base" or job.is_retry or job.state != "failed"
+                or not (job.frozen or job.timed_out) or self._stop_requested):
+            return False
+        tasks = self.remaining_tasks(job)
+        if tasks is not None and not any(t.get("type") != "StartUp" for t in tasks):
+            return False                   # everything got done before it froze
+        self._say(f"Retrying '{job.label}' once with a restarted emulator"
+                  + (" (only what's left)" if job.task_state else "") + ".", "WARN")
+        self.submit(job.kind, label=f"{job.label} (retry)", source=job.source, on_done=job.on_done,
+                    task_list=tasks, restart_emulator=True, timeout=job.timeout,
+                    front=True, is_retry=True)
+        return True
+
     # ---------------------------------------------------------------- worker
     def _worker(self) -> None:
         while True:
@@ -268,7 +347,9 @@ class Runner:
                 self.history.appendleft(job)
                 self.current = None
                 self._proc = None
-            if job.on_done:
+            if self._retry_if_frozen(job):
+                pass                       # the retry carries on_done
+            elif job.on_done:
                 # e.g. the planner's "scan, then re-plan, then queue farming" step
                 try:
                     job.on_done(job)
@@ -303,6 +384,7 @@ class Runner:
             write_maa_profile(st)
             self.emulator = st
         except EmulatorError as e:
+            job.frozen = f"the emulator didn't start ({e})"
             raise RuntimeError(f"Emulator: {e}") from e
         if self._stop_requested:
             job.state = "stopped"
@@ -354,9 +436,12 @@ class Runner:
             self._say(f"Running: {job.label}", source="MAA")
             code = self._run_cmd(job, ["maa", "run", task_name, "--batch", "-v"], parse=True)
 
-        if job.timed_out:
+        if job.frozen:
             job.state = "failed"
-            job.message = f"Stuck - stopped after {TIMEOUTS.get(job.kind, 0) // 60} min (emulator lag?)"
+            job.message = f"Emulator froze - {job.frozen}"
+        elif job.timed_out:
+            job.state = "failed"
+            job.message = f"Stuck - stopped after {(job.limit or 0) // 60} min (emulator lag?)"
         elif self._stop_requested:
             job.state = "stopped"
         elif code == 0 and job.state == "running":
@@ -377,11 +462,15 @@ class Runner:
                                 cwd=ROOT, env=os.environ.copy(), creationflags=NO_WINDOW)
         with self._lock:
             self._proc = proc
-        limit = TIMEOUTS.get(job.kind)
-        if limit and job.started:
+        limit = job.limit
+        job.last_output = time.time()
+        if job.started:
             def watchdog():
                 while proc.poll() is None:
-                    if time.time() - job.started > limit:
+                    if parse and time.time() - job.last_output > SILENCE_LIMIT:
+                        self._freeze(job, f"MAA printed nothing for {SILENCE_LIMIT // 60} min")
+                        return
+                    if limit and time.time() - job.started > limit:
                         job.timed_out = True
                         self._say(f"'{job.label}' has run {limit // 60} min, far longer than normal - "
                                   "MAA looks stuck (the emulator may be lagging). Stopping it.", "ERROR")
@@ -395,6 +484,7 @@ class Runner:
                 line = raw.decode("utf-8", errors="replace").rstrip()
                 if not line:
                     continue
+                job.last_output = time.time()
                 lf.write(line + "\n")
                 if parse:
                     self._parse(job, line)
@@ -448,16 +538,39 @@ class Runner:
             changed = True
         if (s := RE_MISSION.search(line)):
             job.runs += int(s.group(1))
+            job.task_runs += int(s.group(1))
             changed = True
+        if RE_RECRUIT_PICK.search(line):
+            job.task_recruits += 1
+        if (s := RE_RECONNECT.search(line)):
+            job.reconnects = int(s.group(1)) + 1
+            if job.reconnects >= FREEZE_RECONNECTS:
+                self._freeze(job, f"MAA lost the connection to the emulator ({job.reconnects} reconnects)")
+        elif "ReconnectSuccess" in line:
+            job.reconnects = 0
+        if "ScreencapFailed" in line:
+            job.screencap_fails += 1
+            if job.screencap_fails >= FREEZE_SCREENCAPS:
+                self._freeze(job, "MAA can't take screenshots of the emulator")
+        elif "Disconnected" in line and level == "WARN":
+            self._freeze(job, "the emulator disconnected")
         if (s := RE_DROPS.search(line)):
             job.drops.append(s.group(1).strip().rstrip(","))
         if (s := RE_TASK.search(line)):
             name, what = s.group(1), s.group(2)
             if what == "Start":
                 job.step = name
-            elif what == "Error":
+                job.task_state.append("running")
+                job.task_runs = job.task_recruits = 0
+            elif job.task_state and job.task_state[-1] == "running":
+                job.task_state[-1] = "done" if what == "Completed" else "error"
+            if what == "Error" and name == "StartUp":
+                self._freeze(job, "the game didn't open")
+            elif what == "Error" and name == "Fight":
                 job.message = f"{name} failed (e.g. stage not supported or not unlocked)"
                 self._emit({"type": "task_error", "task": name, "job": job.public()})
+            elif what == "Error":
+                job.message = job.message or f"{name} failed"
             changed = True
         if "Global resource" in text and "already set" in text:
             return  # harmless maa-cli warning

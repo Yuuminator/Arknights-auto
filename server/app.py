@@ -232,10 +232,11 @@ class RecruitBody(BaseModel):
 @app.post("/api/recruit")
 def recruit(body: RecruitBody):
     """[MAA] Recruit: best tags (5★ when possible), leaves Top Operator slots for you."""
-    if not 1 <= body.times <= 20:
-        raise HTTPException(400, "times must be 1-20")
+    if not 1 <= body.times <= task_builders.RECRUIT_MAX:
+        raise HTTPException(400, f"times must be 1-{task_builders.RECRUIT_MAX}")
     label, tasks = task_builders.recruit_job(body.times, body.expedite)
-    job = runner.submit("recruit", source=body.source, label=label, task_list=tasks)
+    job = runner.submit("recruit", source=body.source, label=label, task_list=tasks,
+                        timeout=task_builders.recruit_timeout(body.times))
     return {"job": job.public()}
 
 
@@ -370,11 +371,19 @@ def planner_farm(body: PlanFarmBody):
     return r
 
 
+def stop_jobs(reason: str) -> bool:
+    """Stop everything. Auto-rotation is paused only if a base shift was stopped (so it
+    can't start MAA again right away); stopping e.g. a recruitment leaves it on."""
+    base_hit = "base" in runner.active_kinds()
+    stopped = runner.stop()
+    if base_hit:
+        base_api.pause_auto(reason)
+    return stopped
+
+
 @app.post("/api/stop")
 def stop():
-    stopped = runner.stop()
-    base_api.pause_auto("you pressed Stop")
-    return {"stopped": stopped}
+    return {"stopped": stop_jobs("you stopped a base shift")}
 
 
 class CommandBody(BaseModel):
@@ -425,8 +434,7 @@ def run_one(c, source: str) -> dict:
             return {"ok": False, "reply": str(e), "kind": c.kind}
         return {"ok": True, "kind": c.kind, "reply": f"Changing the base to shift {r['label']}."}
     if c.kind == "stop":
-        runner.stop()
-        base_api.pause_auto("stop command")
+        stop_jobs("stop command during a base shift")
         return {"ok": True, "reply": c.reply, "kind": c.kind}
     if c.kind == "status":
         return {"ok": True, "reply": status_sentence(), "kind": c.kind}

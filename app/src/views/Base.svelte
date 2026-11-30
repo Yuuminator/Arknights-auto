@@ -15,6 +15,7 @@
   let msg = $state("");
   let order = $state(null);
   let loadErr = $state("");
+  let sleepInfo = $state(null);
 
   const opById = $derived(Object.fromEntries(ops.map((o) => [o.id, o])));
   const nameOf = (c) => opById[c]?.name || c;
@@ -34,7 +35,7 @@
     try {
       const r = await call(() => api("/api/base/plan"));
       if (!r) return;
-      plan = r.plan; types = r.room_types; problems = r.problems;
+      plan = r.plan; types = r.room_types; problems = r.problems; sleepInfo = r.sleep;
       if (!touched) pickShift = nextIdx();
       refreshOrder();
       if (!ops.length) {
@@ -80,8 +81,10 @@
     const st = plan.state;
     if (st.current == null) return "No shift applied yet. Run next shift starts with the first row.";
     const when = new Date(st.last_switch * 1000);
-    const next = new Date(when.getTime() + plan.interval_hours * 3600e3);
-    return `Now on shift ${plan.shifts[st.current]} (since ${dayTime(when)}) · next ${plan.shifts[nextIdx()]}${plan.auto ? ` around ${dayTime(next)}` : ""}`;
+    const last = Math.max(st.last_switch || 0, st.last_attempt || 0) * 1000;
+    const next = new Date(Math.max(last + plan.interval_hours * 3600e3, Date.now()));
+    return `Now on shift ${plan.shifts[st.current]} (since ${dayTime(when)}) · next ${plan.shifts[nextIdx()]}`
+      + (plan.auto ? ` around ${dayTime(next)}` : " · auto-rotate is OFF, so it won't run by itself");
   });
   const droneRooms = $derived(plan ? plan.rooms.filter((r) => r.type === "manufacture" || r.type === "trading") : []);
   const nth = (r) => droneRooms.filter((x) => x.type === r.type).indexOf(r) + 1;
@@ -108,6 +111,8 @@
   const setRest = (v) => post("/api/base/rest-ops", { rest_ops: v }, (r) => { plan = r.plan; refreshOrder(); });
   const setForm = (v) => post("/api/base/formations", { formations: v }, (r) => { plan = r.plan; problems = r.problems; refreshOrder(); });
   const setDrones = (v) => post("/api/base/drones", { room: v || null }, (r) => { plan = r.plan; refreshOrder(); });
+  const setSleep = (on, mins) => post("/api/base/sleep", { sleep_between: on, idle_minutes: mins ?? plan.sleep_idle_minutes },
+    (r) => { plan = r.plan; sleepInfo = r.sleep; toast(r.message); });
   const checkForm = () => post("/api/base/formations/check", { shift: pickShift }, (r) => toast(`Checking formations for shift ${plan.shifts[r.shift]} (look only). See the log on Home.`));
 
   // ---------------------------------------------------------------- grid edits
@@ -326,12 +331,30 @@
       <label class="switch" title="Tap the game's Rest Ops button to fill the dorms instead of placing operators one by one"><input type="checkbox" checked={plan.rest_ops !== false} onchange={(e) => setRest(e.currentTarget.checked)} /> Rest Ops for dorms</label>
       <label class="switch" title="Switch work rooms with your saved in-game formations (shift 1 = Formation 1 …): one tap per room"><input type="checkbox" checked={!!plan.formations} onchange={(e) => setForm(e.currentTarget.checked)} /> In-game formations</label>
       {#if plan.formations}<button class="btn sm" onclick={checkForm} title="Opens the formation screen and reports what it would tap. Swaps nothing.">Check (look only)</button>{/if}
+      <label class="switch" title="Windows wakes the PC for each shift; afterwards it goes back to sleep - only if the app woke it and nobody has used the mouse/keyboard for a while. Never while you're on the PC.">
+        <input type="checkbox" checked={!!plan.sleep_between} onchange={(e) => setSleep(e.currentTarget.checked)} /> Sleep between shifts</label>
+      {#if plan.sleep_between}
+        <label class="row small" title="Only go back to sleep if nobody touched the mouse or keyboard for this long">idle
+          <input type="number" min="1" max="120" value={plan.sleep_idle_minutes} style="width:54px"
+                 onchange={(e) => setSleep(true, parseInt(e.currentTarget.value, 10) || 10)} /> min</label>
+      {/if}
       <label class="row" title="Each shift MAA uses all drones on this room. Shard factories are restocked first.">Drones
         <select value={plan.drones_room || ""} onchange={(e) => setDrones(e.currentTarget.value)} aria-label="Room to use drones on">
           <option value="">Off</option>
           {#each droneRooms as r}<option value={r.id}>{r.type === "manufacture" ? "Factory" : "Trading Post"} {nth(r)} · {r.label}{r.product ? ` · ${r.product}` : ""}</option>{/each}
         </select></label>
     </div>
+    {#if plan.sleep_between}
+      {#if sleepInfo?.wake_timers === false}
+        <p class="note warn small">Windows has <b>wake timers turned off</b>, so it can't wake the PC for shifts. Turn on
+          Control Panel → Power Options → Change plan settings → Advanced → Sleep → <b>Allow wake timers: Enable</b>.</p>
+      {:else if !plan.auto}
+        <p class="note info small">Turn on auto-rotate so the app knows when to wake the PC.</p>
+      {:else if sleepInfo?.next_wake}
+        <p class="muted small">Windows will wake the PC around <b>{dayTime(new Date(sleepInfo.next_wake * 1000))}</b> for the next shift.
+          After a shift it only goes back to sleep if the app woke it and nobody used the PC for {plan.sleep_idle_minutes} min.</p>
+      {/if}
+    {/if}
     {#if problems.length}
       <ul class="problems">{#each problems.slice(0, 6) as p}<li>{p}</li>{/each}{#if problems.length > 6}<li>…and {problems.length - 6} more</li>{/if}</ul>
     {/if}

@@ -30,6 +30,7 @@ export const app = $state({
   wall: "",
   version: null,
   update: null,
+  sleepUntil: 0,          // "going to sleep" countdown end (ms), 0 = none
 });
 
 // ------------------------------------------------------------------ toasts
@@ -152,6 +153,8 @@ function connectWs() {
       case "base": app.tick.base++; break;
       case "recruit": app.tick.recruit++; break;
       case "sanity": refreshSanity(); break;
+      case "sleep_countdown": app.sleepUntil = Date.now() + ev.seconds * 1000; break;
+      case "sleep_cancelled": case "sleep_now": app.sleepUntil = 0; break;
       case "job_done": {
         const j = ev.job;
         toast(`${j.label}: ${j.state}${j.message && j.message !== "Finished" ? ` (${j.message})` : ""}`,
