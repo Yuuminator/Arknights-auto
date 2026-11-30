@@ -87,14 +87,18 @@
   {#if app.me.local}
     <section class="card">
       <div class="card-head"><h2><Icon name="phone" size={15} /> Phone access</h2><span class="badge addon">ADD-ON</span></div>
-      <p class="muted small">{app.me.pin_set ? "A phone PIN is set. Saving a new one logs out all phones." : "No PIN yet. Phones can't log in until you set one."}</p>
+      <p class="small">Open this on your phone or laptop, on the same Wi-Fi:</p>
+      <ul class="urls">{#each app.info.lan_urls as u}<li><code>{u}</code></li>{:else}<li class="muted">No network found</li>{/each}</ul>
+      {#if app.info.home_network_trusted}
+        <p class="muted small">Devices on your home network get in <b>without a PIN</b>. A PIN is only needed from outside it (for example through a VPN).</p>
+      {:else}
+        <p class="muted small">{app.me.pin_set ? "A PIN is set. Saving a new one logs out every device." : "No PIN yet. Other devices can't log in until you set one."}</p>
+      {/if}
       <form class="row" onsubmit={savePin}>
         <input class="grow" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="12" placeholder="New PIN (4-12 digits)" bind:value={newPin} aria-label="New PIN" />
         <button class="btn" type="submit">Save PIN</button>
       </form>
       {#if pinMsg}<p class="small" class:good={pinMsg.ok} class:bad={!pinMsg.ok}>{pinMsg.text}</p>{/if}
-      <p class="muted small">On your phone (same Wi-Fi), open:</p>
-      <ul class="urls">{#each app.info.lan_urls as u}<li><code>{u}</code></li>{:else}<li class="muted">No network found</li>{/each}</ul>
     </section>
 
     <section class="card">

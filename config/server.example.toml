@@ -4,3 +4,4 @@
 [server]
 host = "0.0.0.0"   # "127.0.0.1" = PC only, no phone access
 port = 8000
+trust_home_network = false   # true = devices on your home Wi-Fi/LAN get in without a PIN

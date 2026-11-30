@@ -28,6 +28,7 @@ from addons.emulator.mumu import EmulatorError, write_maa_profile
 from addons.planner.inventory import save_scan
 
 from server import sanity as sanity_store
+from server import progress
 
 from . import tasks as task_builders
 
@@ -65,6 +66,8 @@ RE_RECRUIT_PICK = re.compile(r"RecruitTagsSelected:\s*(.*)$")
 RE_RECRUIT_SPECIAL = re.compile(r"RecruitSpecialTag:\s*(.*)$")
 TOP_OPERATOR = ("Top Operator", "高级资深干员")
 RECRUIT_FILE = ROOT / "data" / "recruit.json"
+HISTORY_FILE = ROOT / "data" / "jobs.json"      # [ADD-ON] "Recent" survives a server restart
+HISTORY_MAX = 20
 # [ADD-ON] Longest a job may run before it's treated as stuck and MAA is stopped.
 # A base shift normally takes 3-5 minutes; MAA can loop forever when the emulator lags
 # (e.g. tapping "Collect All" thousands of times), so every job gets a limit.
@@ -132,7 +135,8 @@ class Runner:
         self._ids = itertools.count(1)
         self.queue: deque[Job] = deque()
         self.current: Job | None = None
-        self.history: deque[Job] = deque(maxlen=20)
+        self.history: deque[Job] = deque(maxlen=HISTORY_MAX)
+        self._past = self._load_history()          # finished jobs from before this start
         self.log: deque[dict] = deque(maxlen=400)
         self._proc: subprocess.Popen | None = None
         self._stop_requested = False
@@ -212,6 +216,26 @@ class Runner:
         self._changed()
         return had
 
+    # ---------------------------------------------------------------- job history
+    @staticmethod
+    def _load_history() -> list[dict]:
+        try:
+            past = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+            return [j for j in past if isinstance(j, dict)][:HISTORY_MAX]
+        except (OSError, ValueError):
+            return []
+
+    def _history(self) -> list[dict]:
+        now = [j.public() for j in self.history]
+        return (now + getattr(self, "_past", []))[:HISTORY_MAX]
+
+    def _save_history(self) -> None:
+        try:
+            HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+            HISTORY_FILE.write_text(json.dumps(self._history(), ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+
     def recruit_report(self) -> dict:
         rep = getattr(self, "_recruit", None)
         if rep is None:
@@ -269,7 +293,7 @@ class Runner:
             return {
                 "current": self.current.public() if self.current else None,
                 "queue": [j.public() for j in self.queue],
-                "history": [j.public() for j in self.history],
+                "history": self._history(),
             }
 
     # ---------------------------------------------------------------- frozen emulator
@@ -283,6 +307,14 @@ class Runner:
         if proc and proc.poll() is None:
             subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
                            capture_output=True, creationflags=NO_WINDOW)
+
+    @staticmethod
+    def _current_task(job: Job) -> dict | None:
+        """The MAA task that's running now (the task list in the order MAA starts them)."""
+        i = len(job.task_state) - 1
+        if job.tasks is None or not 0 <= i < len(job.tasks):
+            return None
+        return job.tasks[i]
 
     @staticmethod
     def remaining_tasks(job: Job) -> list[dict] | None:
@@ -347,6 +379,7 @@ class Runner:
                 self.history.appendleft(job)
                 self.current = None
                 self._proc = None
+                self._save_history()
             if self._retry_if_frozen(job):
                 pass                       # the retry carries on_done
             elif job.on_done:
@@ -446,6 +479,9 @@ class Runner:
             job.state = "stopped"
         elif code == 0 and job.state == "running":
             job.state = "done"
+            if job.kind == "daily":
+                progress.record_daily()
+                self._emit({"type": "progress"})
             if job.kind in ("farm", "annihilation") and job.runs == 0 and not job.message:
                 job.message = f"No runs - not enough sanity ({job.sanity or '?'})"
             job.message = job.message or "Finished"
@@ -540,6 +576,10 @@ class Runner:
             job.runs += int(s.group(1))
             job.task_runs += int(s.group(1))
             changed = True
+            cur = self._current_task(job)
+            if cur and cur.get("type") == "Fight" and cur.get("params", {}).get("stage") == "Annihilation":
+                progress.record_annihilation(int(s.group(1)))
+                self._emit({"type": "progress"})
         if RE_RECRUIT_PICK.search(line):
             job.task_recruits += 1
         if (s := RE_RECONNECT.search(line)):
@@ -564,6 +604,9 @@ class Runner:
                 job.task_runs = job.task_recruits = 0
             elif job.task_state and job.task_state[-1] == "running":
                 job.task_state[-1] = "done" if what == "Completed" else "error"
+            if what == "Completed" and name == "Award":
+                progress.record_rewards()
+                self._emit({"type": "progress"})
             if what == "Error" and name == "StartUp":
                 self._freeze(job, "the game didn't open")
             elif what == "Error" and name == "Fight":

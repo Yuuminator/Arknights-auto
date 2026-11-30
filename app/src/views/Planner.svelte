@@ -215,11 +215,14 @@
       {#if plan.unfarmable.length}
         <p class="note warn">Can't be farmed (shops / missions): {plan.unfarmable.map((u) => `${u.name} ×${u.count}`).join(", ")}</p>
       {/if}
-      <ul class="notes muted small">
-        <li>{plan.inventory?.depot_updated ? `Uses your depot from ${ago(plan.inventory.depot_updated)}.` : "No depot scan yet, so this assumes you have nothing."}</li>
-        {#each plan.notes as n}<li>{n}</li>{/each}
-        <li>*Days assume ~240 sanity a day (natural regen).</li>
-      </ul>
+      <details class="how">
+        <summary class="muted small">How this is worked out</summary>
+        <ul class="notes muted small">
+          <li>{plan.inventory?.depot_updated ? `Uses your depot from ${ago(plan.inventory.depot_updated)}.` : "No depot scan yet, so this assumes you have nothing."}</li>
+          {#each plan.notes as n}<li>{n}</li>{/each}
+          <li>*Days assume ~240 sanity a day (natural regen).</li>
+        </ul>
+      </details>
     {/if}
   </section>
 
@@ -240,12 +243,16 @@
     {:else}
       <div class="extra">
         {#if plan.exp.need}
-          <div class="xp" class:ok={!plan.exp.short}><img src={itemImg("2004")} alt="" onerror={hideBroken} />
-            <div><b>EXP</b><small>{fmt(plan.exp.need)} needed{plan.exp.short ? ` · short ${fmt(plan.exp.short)}` : " · enough records"}</small></div></div>
+          <div class="xp"><img src={itemImg("2004")} alt="" onerror={hideBroken} />
+            <b>EXP</b><span class="muted small">{fmt(plan.exp.need)} needed</span>
+            {#if plan.exp.short}<span class="status-chip warn"><Icon name="alert" size={12} /> Short {fmt(plan.exp.short)}</span>
+            {:else}<span class="status-chip good"><Icon name="check" size={12} /> Enough records</span>{/if}</div>
         {/if}
         {#if plan.lmd.need}
-          <div class="xp" class:ok={!plan.lmd.short}><img src={itemImg("4001")} alt="" onerror={hideBroken} />
-            <div><b>LMD</b><small>{fmt(plan.lmd.need)} needed · have {fmt(plan.lmd.have)}</small></div></div>
+          <div class="xp"><img src={itemImg("4001")} alt="" onerror={hideBroken} />
+            <b>LMD</b><span class="muted small">{fmt(plan.lmd.need)} needed · have {fmt(plan.lmd.have)}</span>
+            {#if plan.lmd.short}<span class="status-chip warn"><Icon name="alert" size={12} /> Short {fmt(plan.lmd.short)}</span>
+            {:else}<span class="status-chip good"><Icon name="check" size={12} /> Enough</span>{/if}</div>
         {/if}
       </div>
       <div class="mgrid">
@@ -343,12 +350,17 @@
   .seg button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 650; font-size: 11.5px; padding: 3px 9px; border-radius: 7px; cursor: pointer; }
   .seg button i { font-style: normal; font-size: 10px; opacity: .8; }
   .seg button.on { background: var(--accent); color: var(--accent-ink); }
-  .extra { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
-  .xp { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border-radius: 10px; background: var(--glass-2); border: 1px solid var(--line); border-left: 3px solid var(--warn); }
-  .xp.ok { border-left-color: var(--good); }
-  .xp img { width: 34px; height: 34px; }
-  .xp div { display: flex; flex-direction: column; min-width: 0; }
-  .xp small { color: var(--muted); font-size: 11px; }
+  /* EXP / LMD: one slim status line each, not a lone card */
+  .extra { display: flex; flex-wrap: wrap; gap: 4px 28px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .xp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+  .xp img { width: 26px; height: 26px; }
+  .status-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 650; border: 1px solid var(--line); }
+  .status-chip.good { background: color-mix(in srgb, var(--meter-good) 16%, transparent); border-color: color-mix(in srgb, var(--meter-good) 35%, transparent); }
+  .status-chip.good :global(svg) { color: var(--meter-good); }
+  .status-chip.warn { background: color-mix(in srgb, var(--meter-warn) 16%, transparent); border-color: color-mix(in srgb, var(--meter-warn) 35%, transparent); }
+  .status-chip.warn :global(svg) { color: var(--meter-warn); }
+  .how summary { cursor: pointer; }
+  .how[open] summary { margin-bottom: 4px; }
   .mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
   .mat { display: flex; align-items: center; gap: 10px; padding: 6px 9px; border-radius: 10px; background: var(--glass-2); border: 1px solid var(--line); border-left: 3px solid var(--muted); min-width: 0; }
   .mat.farm { border-left-color: var(--maa); }

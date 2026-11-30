@@ -51,3 +51,13 @@ def test_run_endpoint_accepts_extras(monkeypatch):
     c = TestClient(appmod.app, client=("127.0.0.1", 1))
     c.post("/api/run", json={"kind": "farm", "stage": "1-7", "extras": ["award", "bogus"]})
     assert got["kind"] == "farm" and [t["type"] for t in got["tasks"]] == ["StartUp", "Fight", "Award"]
+
+
+def test_annihilation_without_a_stage():
+    from server.maa import tasks as tb
+    label, tasks = tb.farm_with_extras(None, None, 0, ["annihilation"], anni_times=2)
+    assert label == "Annihilation ×2"
+    assert [t["type"] for t in tasks] == ["StartUp", "Fight"]
+    assert tasks[1]["params"]["stage"] == "Annihilation" and tasks[1]["params"]["times"] == 2
+    label, tasks = tb.farm_with_extras(None, None, 0, ["annihilation", "award"], anni_times=1)
+    assert label == "Annihilation ×1 + rewards" and [t["type"] for t in tasks] == ["StartUp", "Fight", "Award"]

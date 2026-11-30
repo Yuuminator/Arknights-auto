@@ -105,8 +105,12 @@ def check() -> dict:
         avail = _vtuple(latest) > _vtuple(cur)
         return {"current": cur, "latest": latest, "available": avail, "repo": r, "branch": branch,
                 "message": f"Version {latest} is available." if avail else f"You're on the latest version ({cur})."}
-    return {"current": cur, "available": False, "repo": r,
-            "message": f"Couldn't check {r} for updates ({last_err})."}
+    if "404" in str(last_err):
+        msg = (f"Can't see {r} on GitHub. If the repository is private, the app can't check it for "
+               "updates: make it public, or update with git pull.")
+    else:
+        msg = f"Couldn't reach GitHub to check for updates. Check your internet connection. ({last_err})"
+    return {"current": cur, "available": False, "repo": r, "message": msg}
 
 
 def _safe_members(z: zipfile.ZipFile, dest: Path):

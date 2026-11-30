@@ -124,27 +124,30 @@ def build(kind: str, stage: str = "", times: int | None = None,
 EXTRAS = ("annihilation", "mall", "award")
 
 
-def farm_with_extras(stage: str, times: int | None, potions: int, extras: list[str],
+def farm_with_extras(stage: str | None, times: int | None, potions: int, extras: list[str],
                      anni_times: int = 1) -> tuple[str, list[dict]]:
     """Farm plus the boxes ticked on the Farm card, in a sensible order:
     Annihilation first (weekly priority for sanity) -> farm -> credit store -> rewards last
-    (so missions finished by farming get claimed too)."""
+    (so missions finished by farming get claimed too). stage=None: no farming, only the
+    ticked boxes (e.g. just Annihilation)."""
     tasks = [start_up()]
     names = []
     if "annihilation" in extras:
         a = annihilation(anni_times, potions)
         tasks.append(a)
         names.append(a["name"])
-    f = fight(stage, times, None, potions)
-    tasks.append(f)
-    names.insert(0, f["name"])
+    if stage is not None:
+        f = fight(stage, times, None, potions)
+        tasks.append(f)
+        names.insert(0, f["name"])
     if "mall" in extras:
         tasks.append(mall())
         names.append("credit store")
     if "award" in extras:
         tasks.append(award())
         names.append("rewards")
-    return " + ".join(names), tasks
+    label = " + ".join(names)
+    return (label[:1].upper() + label[1:]), tasks
 
 
 def recruit_job(times: int = 4, expedite: bool = True) -> tuple[str, list[dict]]:

@@ -74,3 +74,15 @@ def test_no_retry_after_stop(tmp_path, monkeypatch):
     c.post("/api/base/run", json={"shift": 0})
     queued[0]["on_done"](SimpleNamespace(state="stopped", message="", source="panel"))
     assert len(queued) == 1
+
+
+def test_recent_jobs_survive_a_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr(rm, "HISTORY_FILE", tmp_path / "jobs.json")
+    r = _runner(tmp_path, monkeypatch)
+    r.history, r._past = collections.deque(maxlen=rm.HISTORY_MAX), []
+    job = rm.Job(1, "farm", "Farm 1-7", [])
+    job.state = "done"
+    r.history.appendleft(job)
+    r._save_history()
+    again = rm.Runner._load_history()                 # what a fresh server start reads
+    assert again and again[0]["label"] == "Farm 1-7" and again[0]["state"] == "done"

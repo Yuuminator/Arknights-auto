@@ -23,10 +23,24 @@
     return { kind: "farm", stage: code, times: untilOut ? null : Math.max(1, +times || 1),
              extras: Object.keys(extras).filter((k) => extras[k]), anni_times: Math.max(1, Math.min(10, +anniTimes || 1)) };
   }
+  const ticked = $derived(Object.keys(extras).filter((k) => extras[k]));
+  // no stage but boxes ticked: the button just does those (e.g. only Annihilation)
+  const noFarm = $derived(!stage.trim() && ticked.length > 0);
+  const goLabel = $derived.by(() => {
+    if (!noFarm) return "Farm";
+    const n = Math.max(1, Math.min(10, +anniTimes || 1));
+    const parts = [];
+    if (extras.annihilation) parts.push(`Annihilation ×${n}`);
+    if (extras.mall) parts.push("credit store");
+    if (extras.award) parts.push("rewards");
+    const s = parts.join(" + ");
+    return s[0].toUpperCase() + s.slice(1);
+  });
   function farm(e) {
     e?.preventDefault();
     const code = stage.trim().toUpperCase();
-    if (!code) { toast("Pick a stage first (or use Last stage).", "bad"); return; }
+    if (noFarm) { startJob({ ...farmBody(""), no_farm: true }); return; }
+    if (!code) { toast("Pick a stage, or tick Annihilation to run just that.", "bad"); return; }
     startJob(farmBody(code));
   }
 
@@ -47,8 +61,38 @@
     const gained = Math.floor((Date.now() / 1000 - s.read_at) / s.regen_secs);
     return s.read >= s.max ? s.read : Math.min(s.max, s.read + Math.max(0, gained));
   });
+  // meter severity: near the cap, regen is about to be wasted
+  const sanityLevel = $derived(sanityNow == null ? "ok"
+    : sanityNow >= app.sanity.max ? "full" : sanityNow >= app.sanity.max * 0.85 ? "high" : "ok");
   const fullAt = $derived(app.sanity?.known && sanityNow < app.sanity.max
     ? new Date((app.sanity.read_at + (app.sanity.max - app.sanity.read) * app.sanity.regen_secs) * 1000) : null);
+
+  // ---------------------------------------------------------------- today / this week
+  const daily = $derived(app.progress?.daily);
+  const anni = $derived(app.progress?.annihilation);
+  function untilText(t) {
+    const m = Math.max(0, Math.round((t * 1000 - nowTick) / 60000));
+    const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+    return d ? `${d}d ${h}h` : h ? `${h}h ${m % 60}m` : `${m}m`;
+  }
+  // base rotation, for the Today strip
+  let base = $state(null);
+  async function loadBase() {
+    try { base = (await api("/api/base/plan")).plan; } catch { base = null; }
+  }
+  $effect(() => { app.tick.base; loadBase(); });
+  const baseNow = $derived.by(() => {
+    const p = base;
+    if (!p || !p.shifts?.length) return null;
+    const st = p.state || {};
+    const cur = st.current == null ? null : p.shifts[st.current];
+    const nextIdx = st.current == null ? 0 : (st.current + 1) % p.shifts.length;
+    const last = Math.max(st.last_switch || 0, st.last_attempt || 0);
+    const due = last ? Math.max(last + p.interval_hours * 3600, nowTick / 1000) : nowTick / 1000;
+    return { cur, next: p.shifts[nextIdx], due, auto: !!p.auto };
+  });
+
+  const anniTooMany = $derived(extras.annihilation && anni && (+anniTimes || 1) > anni.left);
 
   const POTION = 80;
   const need = $derived.by(() => {
@@ -118,9 +162,24 @@
     { kind: "daily", title: "Daily", sub: "Farm 1-7, store, rewards, close" },
     { kind: "rewards", title: "Rewards", sub: "Store, friends, missions, mail" },
     { kind: "startup", title: "Open game", sub: "Starts the emulator if needed" },
-    { kind: "close", title: "Close game", sub: "" },
+    { kind: "close", title: "Close game", sub: "Closes Arknights in the emulator" },
   ];
 </script>
+
+{#snippet anniBar(a)}
+  <div class="anni" title="Annihilation gives up to {a.orundum_cap} Orundum a week (about {a.max} full 400-kill runs). Counts runs done through this app.">
+    <div class="anni-head">
+      <span>Annihilation this week</span>
+      <b>{a.runs} / {a.max} runs</b>
+      <span class="muted small">{a.left ? `${a.left} left` : ""}{a.left ? " · " : ""}{a.orundum}/{a.orundum_cap} Orundum · resets in {untilText(a.resets_at)}</span>
+      {#if !a.left}<span class="flag good"><Icon name="check" size={12} /> All done this week</span>{/if}
+    </div>
+    <div class="anni-bar" class:full={!a.left} role="meter" aria-label="Annihilation runs this week" aria-valuemin="0"
+         aria-valuemax={a.max} aria-valuenow={a.runs} aria-valuetext="{a.runs} of {a.max} runs, {a.orundum} of {a.orundum_cap} Orundum">
+      {#each Array(a.max) as _, i}<i class:on={i < a.runs}></i>{/each}
+    </div>
+  </div>
+{/snippet}
 
 <div class="home">
   {#if checks && (!checks.ok) && !setupHidden}
@@ -146,22 +205,57 @@
     </section>
   {/if}
 
+  <!-- ============================== TODAY: the summary first -->
+  <section class="card today-strip" aria-label="Today">
+    <div class="cell" title="Counts what ran through this app: the Daily button, or MAA claiming the daily rewards. Resets 04:00 server time.">
+      <span class="label">Daily</span>
+      {#if daily}
+        <span class="value">{#if daily.done}<span class="status-chip good"><Icon name="check" size={12} /> Done</span>{:else}<span class="status-chip warn"><Icon name="alert" size={12} /> Not done</span>{/if}</span>
+        <span class="muted small">{daily.done ? (daily.daily_at ? `Daily ran ${hhmm(daily.daily_at)}` : `Rewards claimed ${hhmm(daily.rewards_at)}`) : `Resets in ${untilText(daily.resets_at)}`}</span>
+      {:else}<span class="muted small">…</span>{/if}
+    </div>
+
+    <div class="cell" title="Your sanity: the last number MAA read in the game, plus 1 every 6 minutes">
+      <span class="label">Sanity</span>
+      {#if sanityNow != null}
+        <span class="value"><b>≈ {sanityNow}</b><span class="of">/ {app.sanity.max}</span>
+          {#if sanityLevel !== "ok"}<span class="flag warn"><Icon name="alert" size={12} /> {sanityLevel === "full" ? "Full, regen wasted" : "Almost full"}</span>{/if}</span>
+        <div class="meter {sanityLevel}" role="meter" aria-label="Sanity" aria-valuemin="0" aria-valuemax={app.sanity.max}
+             aria-valuenow={sanityNow} aria-valuetext="about {sanityNow} of {app.sanity.max}">
+          <i style="width: {Math.min(100, (sanityNow / app.sanity.max) * 100)}%"></i></div>
+        <span class="muted small">{fullAt ? `Full ${dayTime(fullAt)}` : "Full"} · read {ago(app.sanity.read_at)}</span>
+      {:else}<span class="muted small">Not read yet. MAA reads it the next time it farms.</span>{/if}
+    </div>
+
+    <div class="cell" title="Annihilation gives up to {anni?.orundum_cap ?? 1800} Orundum a week (about {anni?.max ?? 5} full 400-kill runs). Counts runs done through this app.">
+      <span class="label">Annihilation this week</span>
+      {#if anni}
+        <span class="value"><b>{anni.runs}</b><span class="of">/ {anni.max} runs</span>
+          {#if !anni.left}<span class="flag good"><Icon name="check" size={12} /> All done</span>{/if}</span>
+        <div class="anni-bar" class:full={!anni.left} role="meter" aria-label="Annihilation runs this week" aria-valuemin="0"
+             aria-valuemax={anni.max} aria-valuenow={anni.runs} aria-valuetext="{anni.runs} of {anni.max} runs, {anni.orundum} of {anni.orundum_cap} Orundum">
+          {#each Array(anni.max) as _, i}<i class:on={i < anni.runs}></i>{/each}
+        </div>
+        <span class="muted small">{anni.orundum} / {anni.orundum_cap} Orundum · resets in {untilText(anni.resets_at)}</span>
+      {:else}<span class="muted small">…</span>{/if}
+    </div>
+
+    <div class="cell">
+      <span class="label">Base</span>
+      {#if baseNow}
+        <span class="value"><b>{baseNow.cur != null ? `Shift ${baseNow.cur}` : "No shift yet"}</b>
+          {#if !baseNow.auto}<span class="status-chip">Auto-rotate off</span>{/if}</span>
+        <span class="muted small">{baseNow.auto ? `Shift ${baseNow.next} ${baseNow.due * 1000 <= nowTick + 60000 ? "is due now" : `at ${dayTime(new Date(baseNow.due * 1000))}`}` : "Turn it on in the Base tab"}</span>
+      {:else}<span class="muted small">No base plan yet</span>{/if}
+    </div>
+  </section>
+
   <!-- ============================== FARM -->
   <section class="card farm">
     <div class="card-head">
       <h2>Farm</h2>
       <span class="badge maa">MAA</span>
     </div>
-    <div class="sanity">
-      {#if sanityNow != null}
-        <div class="bar"><i style="width: {Math.min(100, (sanityNow / app.sanity.max) * 100)}%"></i></div>
-        <span><Icon name="bolt" size={13} /> <b>≈ {sanityNow}</b> / {app.sanity.max}</span>
-        <span class="muted small">read {ago(app.sanity.read_at)}{fullAt ? ` · full ${dayTime(fullAt)}` : " · full"}</span>
-      {:else}
-        <span class="muted small">Sanity: not read yet. MAA reads it the next time it farms.</span>
-      {/if}
-    </div>
-
     <form onsubmit={farm} class="farm-form">
       <div class="stage-row">
         <input class="stage" placeholder="Stage, e.g. 1-7" bind:value={stage} autocomplete="off" spellcheck="false" aria-label="Stage" />
@@ -186,8 +280,10 @@
         {#if !untilOut}<label class="row small">Runs <input type="number" min="1" max="999" bind:value={times} /></label>{/if}
         <span class="grow"></span>
         <label class="switch"><input type="checkbox" checked={app.settings.use_potions} onchange={(e) => saveSettings({ use_potions: e.currentTarget.checked })} /> Sanity Potions</label>
-        <label class="row small" class:off={!app.settings.use_potions}>up to <input type="number" min="1" max="99" value={app.settings.potion_max} disabled={!app.settings.use_potions}
-          onchange={(e) => saveSettings({ potion_max: parseInt(e.currentTarget.value, 10) || 1 })} /></label>
+        {#if app.settings.use_potions}
+          <label class="row small">up to <input type="number" min="1" max="99" value={app.settings.potion_max}
+            onchange={(e) => saveSettings({ potion_max: parseInt(e.currentTarget.value, 10) || 1 })} /></label>
+        {/if}
       </div>
 
       <div class="also">
@@ -198,6 +294,11 @@
         <label class="toggle" title="After farming: visit friends for credits, then shop"><input type="checkbox" bind:checked={extras.mall} /> Credit store</label>
         <label class="toggle" title="At the end: daily + weekly mission rewards and mail"><input type="checkbox" bind:checked={extras.award} /> Daily & weekly rewards</label>
       </div>
+      {#if anni}
+        {#if anniTooMany}
+          <p class="note warn small">Only <b>{anni.left}</b> Annihilation run{anni.left === 1 ? "" : "s"} still give Orundum this week{anni.left ? "" : " - more runs only give the small drops"}.</p>
+        {/if}
+      {/if}
 
       {#if need}
         <div class="note {need.covered ? 'good' : 'warn'}">
@@ -213,10 +314,10 @@
       {/if}
 
       <div class="row">
-        <button class="btn primary grow" type="submit"><Icon name="play" size={14} /> Farm</button>
+        <button class="btn primary grow" type="submit" title={noFarm ? "No stage picked: only does the ticked boxes" : ""}><Icon name="play" size={14} /> {goLabel}</button>
         <button class="btn" type="button" onclick={() => startJob(farmBody(""))} title="Farm whatever stage is selected in the game">Last stage</button>
       </div>
-      <p class="muted small">Originite Prime is never used · 6× multi-runs when possible</p>
+      <p class="muted small">{noFarm ? "No stage picked, so it only does what's ticked above · " : ""}Originite Prime is never used · 6× multi-runs when possible</p>
     </form>
   </section>
 
@@ -235,10 +336,11 @@
           <div><dt>Sanity</dt><dd>{j.sanity || "–"}</dd></div>
           <div><dt>Started</dt><dd>{j.started ? hhmm(j.started) : "–"}</dd></div>
         </div>
+        {#if anni && /Annihilation/.test(j.label)}{@render anniBar(anni)}{/if}
         {#if app.jobs.queue.length}<p class="muted small">Next: {app.jobs.queue.map((q) => q.label).join(", ")}</p>{/if}
       {:else}
         <p class="big idle">Idle</p>
-        <p class="muted small">Pick something to do. Jobs run one at a time.</p>
+        <p class="muted small">Nothing running. Jobs run one at a time, in the order you start them.</p>
       {/if}
     </section>
 
@@ -308,20 +410,50 @@
 
 <style>
   .home { display: grid; gap: var(--gap); grid-template-columns: minmax(340px, 1.25fr) minmax(260px, 1fr) minmax(260px, 1fr); align-items: start; }
-  .setup, .log-card { grid-column: 1 / -1; }
+  .setup, .log-card, .today-strip { grid-column: 1 / -1; }
+
+  /* Today strip: four status cells on one surface, split by hairlines (not four more cards) */
+  .today-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 12px 4px; }
+  .cell { display: flex; flex-direction: column; gap: 5px; padding: 2px 16px; min-width: 0; }
+  .cell + .cell { border-left: 1px solid var(--line); }
+  .cell .label { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+  .cell .value { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-height: 24px; }
+  .cell .value b { font-size: 19px; font-weight: 650; color: var(--text); }
+  .cell .of { color: var(--muted); font-size: 13px; }
+  .status-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 650;
+    background: var(--glass-2); color: var(--text); border: 1px solid var(--line); }
+  .status-chip.good { background: color-mix(in srgb, var(--meter-good) 16%, transparent); border-color: color-mix(in srgb, var(--meter-good) 35%, transparent); }
+  .status-chip.good :global(svg) { color: var(--meter-good); }
+  .status-chip.warn { background: color-mix(in srgb, var(--meter-warn) 16%, transparent); border-color: color-mix(in srgb, var(--meter-warn) 35%, transparent); }
+  .status-chip.warn :global(svg) { color: var(--meter-warn); }
+  @media (max-width: 1180px) { .today-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+    .cell:nth-child(3) { border-left: 0; } }
+  @media (max-width: 560px) { .today-strip { grid-template-columns: 1fr; } .cell + .cell { border-left: 0; border-top: 1px solid var(--line); padding-top: 10px; } }
   .col { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
   @media (max-width: 1180px) { .home { grid-template-columns: minmax(320px, 1.2fr) 1fr; } .cmd { grid-column: 1 / -1; } }
   @media (max-width: 760px) { .home { grid-template-columns: 1fr; } }
 
-  .sanity { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .sanity span { display: inline-flex; align-items: center; gap: 4px; }
-  .sanity b { color: var(--accent); font-variant-numeric: tabular-nums; }
-  .bar { flex: 1 1 100%; height: 6px; border-radius: 6px; background: var(--glass-2); overflow: hidden; }
-  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #fff)); }
+  .anni-head b { color: var(--text); font-weight: 650; }
+  .flag { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--text); }
+  .flag.warn :global(svg) { color: var(--meter-warn); }
+  .flag.good :global(svg) { color: var(--meter-good); }
+  /* meter: solid fill; the track is a faint step of the same colour, so the whole bar reads as one gauge */
+  .meter { --fill: var(--meter); flex: none; height: 8px; border-radius: 4px; overflow: hidden;
+    background: color-mix(in srgb, var(--fill) 20%, transparent); }
+  .meter.high, .meter.full { --fill: var(--meter-warn); }
+  .meter i { display: block; height: 100%; border-radius: 4px; background: var(--fill); }
 
+  .anni { display: flex; flex-direction: column; gap: 5px; }
+  .anni-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+  .anni-bar { --fill: var(--meter); flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; height: 8px; }
+  .anni-bar.full { --fill: var(--meter-good); }
+  .anni-bar i { border-radius: 4px; background: color-mix(in srgb, var(--fill) 20%, transparent); }
+  .anni-bar i.on { background: var(--fill); }
   .farm-form { display: flex; flex-direction: column; gap: 10px; }
   .stage-row { display: flex; align-items: center; gap: 10px; }
-  .stage { font-size: 20px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; min-height: 44px; width: 180px; }
+  .stage { font-size: 22px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; min-height: 50px;
+    flex: 1 1 auto; width: auto; max-width: 300px; min-width: 0; padding: 6px 14px; }
+  .stage::placeholder { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 18px; }
   .cost { margin-left: auto; }
   .sub-row { display: flex; align-items: baseline; gap: 8px; }
   .opts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: var(--glass-2); border: 1px solid var(--line); }
@@ -336,7 +468,7 @@
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; }
   .stats div { background: var(--glass-2); border-radius: 9px; padding: 6px 9px; }
   .stats dt { font-size: 10.5px; color: var(--muted); }
-  .stats dd { margin: 0; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stats dd { margin: 0; font-size: 16px; font-weight: 650; }
 
   .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .tile { flex-direction: column; align-items: flex-start; text-align: left; gap: 1px; padding: 9px 11px; white-space: normal; }

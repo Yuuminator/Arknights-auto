@@ -76,15 +76,18 @@
     }, 200);
   }
 
+  // summary of where the rotation stands (shown as figures at the top)
   const status = $derived.by(() => {
-    if (!plan) return "";
+    if (!plan) return null;
     const st = plan.state;
-    if (st.current == null) return "No shift applied yet. Run next shift starts with the first row.";
-    const when = new Date(st.last_switch * 1000);
     const last = Math.max(st.last_switch || 0, st.last_attempt || 0) * 1000;
     const next = new Date(Math.max(last + plan.interval_hours * 3600e3, Date.now()));
-    return `Now on shift ${plan.shifts[st.current]} (since ${dayTime(when)}) · next ${plan.shifts[nextIdx()]}`
-      + (plan.auto ? ` around ${dayTime(next)}` : " · auto-rotate is OFF, so it won't run by itself");
+    return {
+      now: st.current == null ? null : plan.shifts[st.current],
+      since: st.last_switch ? dayTime(new Date(st.last_switch * 1000)) : "",
+      next: plan.shifts[nextIdx()],
+      at: plan.auto ? (next.getTime() <= Date.now() + 60000 ? "due now" : dayTime(next)) : null,
+    };
   });
   const droneRooms = $derived(plan ? plan.rooms.filter((r) => r.type === "manufacture" || r.type === "trading") : []);
   const nth = (r) => droneRooms.filter((x) => x.type === r.type).indexOf(r) + 1;
@@ -309,8 +312,21 @@
   <!-- ============================== toolbar -->
   <section class="card bar">
     <div class="bar-top">
-      <p class="status"><Icon name="base" size={15} /> {status}</p>
-      <span class="muted small">{msg}</span>
+      <div class="figs">
+        <div class="fig"><span class="label">On now</span>
+          <b>{status.now != null ? `Shift ${status.now}` : "No shift yet"}</b>
+          <span class="muted small">{status.now != null ? `since ${status.since}` : "Run next shift starts with the first row"}</span></div>
+        <div class="fig"><span class="label">Next</span>
+          <b>Shift {status.next}</b>
+          {#if status.at}<span class="muted small">{status.at === "due now" ? "due now" : `at ${status.at}`}</span>
+          {:else}<span class="status-chip warn"><Icon name="alert" size={12} /> Auto-rotate off, won't run by itself</span>{/if}</div>
+        {#if plan.sleep_between && plan.auto && sleepInfo?.next_wake}
+          <div class="fig"><span class="label">PC wakes</span>
+            <b>{dayTime(new Date(sleepInfo.next_wake * 1000))}</b>
+            <span class="muted small">then sleeps again if unused</span></div>
+        {/if}
+      </div>
+      <span class="muted small msg">{msg}</span>
     </div>
     <div class="row wrap">
       <button class="btn primary" onclick={() => run(null)}><Icon name="play" size={14} /> Run next shift</button>
@@ -326,23 +342,29 @@
       <button class="btn" onclick={() => (showOrder = !showOrder)} title="Show or hide the 'What will happen' list">{showOrder ? "Hide" : "Show"} order</button>
       <button class="btn" onclick={() => roomsEl.showModal()}>Edit rooms</button>
     </div>
-    <div class="row wrap switches">
+    <div class="groups">
+    <div class="group">
+      <span class="label">Schedule</span>
       <label class="switch"><input type="checkbox" checked={plan.auto} onchange={(e) => setAuto(e.currentTarget.checked)} /> Auto-rotate every {plan.interval_hours} h</label>
-      <label class="switch" title="Tap the game's Rest Ops button to fill the dorms instead of placing operators one by one"><input type="checkbox" checked={plan.rest_ops !== false} onchange={(e) => setRest(e.currentTarget.checked)} /> Rest Ops for dorms</label>
-      <label class="switch" title="Switch work rooms with your saved in-game formations (shift 1 = Formation 1 …): one tap per room"><input type="checkbox" checked={!!plan.formations} onchange={(e) => setForm(e.currentTarget.checked)} /> In-game formations</label>
-      {#if plan.formations}<button class="btn sm" onclick={checkForm} title="Opens the formation screen and reports what it would tap. Swaps nothing.">Check (look only)</button>{/if}
       <label class="switch" title="Windows wakes the PC for each shift; afterwards it goes back to sleep - only if the app woke it and nobody has used the mouse/keyboard for a while. Never while you're on the PC.">
         <input type="checkbox" checked={!!plan.sleep_between} onchange={(e) => setSleep(e.currentTarget.checked)} /> Sleep between shifts</label>
       {#if plan.sleep_between}
-        <label class="row small" title="Only go back to sleep if nobody touched the mouse or keyboard for this long">idle
+        <label class="row small" title="Only go back to sleep if nobody touched the mouse or keyboard for this long">after
           <input type="number" min="1" max="120" value={plan.sleep_idle_minutes} style="width:54px"
-                 onchange={(e) => setSleep(true, parseInt(e.currentTarget.value, 10) || 10)} /> min</label>
+                 onchange={(e) => setSleep(true, parseInt(e.currentTarget.value, 10) || 10)} /> min idle</label>
       {/if}
+    </div>
+    <div class="group">
+      <span class="label">How shifts run</span>
+      <label class="switch" title="Tap the game's Rest Ops button to fill the dorms instead of placing operators one by one"><input type="checkbox" checked={plan.rest_ops !== false} onchange={(e) => setRest(e.currentTarget.checked)} /> Rest Ops for dorms</label>
+      <label class="switch" title="Switch work rooms with your saved in-game formations (shift 1 = Formation 1 …): one tap per room"><input type="checkbox" checked={!!plan.formations} onchange={(e) => setForm(e.currentTarget.checked)} /> In-game formations</label>
+      {#if plan.formations}<button class="btn sm" onclick={checkForm} title="Opens the formation screen and reports what it would tap. Swaps nothing.">Check (look only)</button>{/if}
       <label class="row" title="Each shift MAA uses all drones on this room. Shard factories are restocked first.">Drones
         <select value={plan.drones_room || ""} onchange={(e) => setDrones(e.currentTarget.value)} aria-label="Room to use drones on">
           <option value="">Off</option>
           {#each droneRooms as r}<option value={r.id}>{r.type === "manufacture" ? "Factory" : "Trading Post"} {nth(r)} · {r.label}{r.product ? ` · ${r.product}` : ""}</option>{/each}
         </select></label>
+    </div>
     </div>
     {#if plan.sleep_between}
       {#if sleepInfo?.wake_timers === false}
@@ -350,9 +372,6 @@
           Control Panel → Power Options → Change plan settings → Advanced → Sleep → <b>Allow wake timers: Enable</b>.</p>
       {:else if !plan.auto}
         <p class="note info small">Turn on auto-rotate so the app knows when to wake the PC.</p>
-      {:else if sleepInfo?.next_wake}
-        <p class="muted small">Windows will wake the PC around <b>{dayTime(new Date(sleepInfo.next_wake * 1000))}</b> for the next shift.
-          After a shift it only goes back to sleep if the app woke it and nobody used the PC for {plan.sleep_idle_minutes} min.</p>
       {/if}
     {/if}
     {#if problems.length}
@@ -612,7 +631,18 @@
   .base { display: flex; flex-direction: column; gap: var(--gap); }
   .bar { gap: 9px; }
   .bar-top { display: flex; align-items: center; gap: 10px; }
-  .status { display: flex; align-items: center; gap: 7px; font-weight: 600; flex: 1; }
+  .figs { display: flex; flex-wrap: wrap; gap: 8px 32px; flex: 1; }
+  .fig { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .fig .label, .group .label { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+  .fig b { font-size: 18px; font-weight: 650; }
+  .msg { align-self: flex-end; }
+  .status-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 650;
+    border: 1px solid var(--line); }
+  .status-chip.warn { background: color-mix(in srgb, var(--meter-warn) 16%, transparent); border-color: color-mix(in srgb, var(--meter-warn) 35%, transparent); }
+  .status-chip.warn :global(svg) { color: var(--meter-warn); }
+  .groups { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-left: 12px; border-left: 2px solid var(--line); }
+  .group .label { flex-basis: 100%; }
   .switches { gap: 8px 18px; padding-top: 2px; }
   .seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--glass-2); border: 1px solid var(--line); }
   .seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 700; font-size: 12px; padding: 4px 10px; border-radius: 7px; cursor: pointer; }

@@ -17,6 +17,7 @@ export const app = $state({
   emulator: null,
   log: [],
   sanity: { known: false },
+  progress: null,         // daily done today? annihilation runs this week (server/progress.py)
   settings: { use_potions: false, potion_max: 1 },
   info: { presets: [], features: [], lan_urls: [] },
   events: [],
@@ -88,6 +89,9 @@ export async function refreshEmulator() {
   if (document.hidden) return;
   try { const s = await api("/api/status"); app.emulator = s.emulator; app.jobs = s.jobs; } catch { /* offline */ }
 }
+export async function refreshProgress() {
+  try { app.progress = await api("/api/progress"); } catch { /* keep old */ }
+}
 export async function refreshSanity() {
   try { app.sanity = await api("/api/sanity"); } catch { /* keep old */ }
 }
@@ -120,6 +124,7 @@ export async function boot() {
   // don't wait for the status: asking the emulator for its state can take a few seconds
   refreshStatus().catch(() => {});
   refreshSanity();
+  refreshProgress();
   app.ready = true;
   connectWs();
   setInterval(refreshEmulator, 15000);
@@ -137,6 +142,7 @@ function connectWs() {
       wsDropped = false;
       refreshStatus().catch(() => {});
       refreshSanity();
+      refreshProgress();
       for (const k of Object.keys(app.tick)) app.tick[k]++;
     }
   };
@@ -153,6 +159,7 @@ function connectWs() {
       case "base": app.tick.base++; break;
       case "recruit": app.tick.recruit++; break;
       case "sanity": refreshSanity(); break;
+      case "progress": refreshProgress(); break;
       case "sleep_countdown": app.sleepUntil = Date.now() + ev.seconds * 1000; break;
       case "sleep_cancelled": case "sleep_now": app.sleepUntil = 0; break;
       case "job_done": {
@@ -175,7 +182,7 @@ function connectWs() {
   };
 }
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && app.ready) { refreshStatus().catch(() => {}); refreshSanity(); }
+  if (!document.hidden && app.ready) { refreshStatus().catch(() => {}); refreshSanity(); refreshProgress(); }
 });
 
 // ------------------------------------------------------------------ jobs

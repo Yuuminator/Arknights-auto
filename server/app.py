@@ -84,7 +84,8 @@ PRESETS = [
 def _client(req: Request | WebSocket) -> tuple[str, bool, bool]:
     host = req.client.host if req.client else ""
     local = auth.is_local(host, req.headers)
-    ok = local or auth.valid_session(req.cookies.get(auth.COOKIE))
+    ok = (local or auth.is_home_network(host, req.headers)
+          or auth.valid_session(req.cookies.get(auth.COOKIE)))
     return host, local, ok
 
 
@@ -183,7 +184,8 @@ async def status():
 def info():
     s = auth.server_settings()
     return {"features": FEATURES, "presets": PRESETS, "lan_urls":
-            [f"http://{ip}:{s['port']}" for ip in _lan_ips()]}
+            [f"http://{ip}:{s['port']}" for ip in _lan_ips()],
+            "home_network_trusted": s["trust_home_network"]}
 
 
 @app.get("/api/events")
@@ -202,6 +204,7 @@ class RunBody(BaseModel):
     source: str = "panel"
     extras: list[str] = []          # farm only: "annihilation" | "mall" | "award" (Farm card boxes)
     anni_times: int = 1
+    no_farm: bool = False           # farm only: just do the ticked boxes (e.g. Annihilation, no stage)
 
 
 @app.post("/api/run")
@@ -212,8 +215,11 @@ def run(body: RunBody):
         raise HTTPException(400, "times must be 1-999")
     potions = settings.potions_for_job() if body.kind in ("farm", "annihilation") else 0
     extras = [e for e in body.extras if e in task_builders.EXTRAS]
+    if body.kind == "farm" and body.no_farm and not extras:
+        raise HTTPException(400, "Pick a stage, or tick Annihilation / credit store / rewards.")
     if body.kind == "farm" and extras:
-        label, tasks = task_builders.farm_with_extras(body.stage.strip().upper(), body.times, potions,
+        stage = None if body.no_farm else body.stage.strip().upper()
+        label, tasks = task_builders.farm_with_extras(stage, body.times, potions,
                                                       extras, max(1, min(10, body.anni_times)))
         job = runner.submit("farm", source=body.source, label=label, task_list=tasks)
         return {"job": job.public()}
@@ -247,6 +253,13 @@ def recruit_last():
 
 
 # ---------------------------------------------------------------------------- sanity
+@app.get("/api/progress")
+def get_progress():
+    """[ADD-ON] Daily done today? Annihilation runs this week (through this app)."""
+    from server import progress
+    return progress.summary()
+
+
 @app.get("/api/sanity")
 def get_sanity():
     """[ADD-ON] Last sanity MAA read + an estimate for now (1 per 6 min)."""

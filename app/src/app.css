@@ -11,6 +11,10 @@
   --good: #3ccf7d;
   --bad: #ff5d5d;
   --warn: #ffab2e;
+  /* meters (sanity, annihilation): fill colours that clear 3:1 on the card surface */
+  --meter: var(--accent);
+  --meter-good: var(--good);
+  --meter-warn: var(--warn);
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --mono: "Cascadia Mono", ui-monospace, Consolas, monospace;
 }
@@ -41,6 +45,10 @@
   --muted: #5d6779;
   --accent: #d99b12;
   --accent-ink: #1d1600;
+  /* the light accent/green/orange are under 3:1 on white: deeper steps for meter fills */
+  --meter: #b8820a;
+  --meter-good: #1e9e52;
+  --meter-warn: #c77700;
   --shade: 0 8px 24px rgba(30, 40, 60, .12);
   --wall-tint: 238, 241, 246;
 }

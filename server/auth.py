@@ -18,6 +18,7 @@ import secrets
 import sys
 import time
 import pathlib
+import ipaddress
 import tomllib
 from pathlib import Path
 
@@ -39,7 +40,8 @@ def _load() -> dict:
 
 def server_settings() -> dict:
     cfg = _load().get("server", {})
-    return {"host": cfg.get("host", "0.0.0.0"), "port": int(cfg.get("port", 8000))}
+    return {"host": cfg.get("host", "0.0.0.0"), "port": int(cfg.get("port", 8000)),
+            "trust_home_network": bool(cfg.get("trust_home_network", False))}
 
 
 def pin_is_set() -> bool:
@@ -57,7 +59,8 @@ def set_pin(pin: str) -> None:
     s = server_settings()
     CONFIG.write_text(
         "# Control panel settings (not committed).\n"
-        f"[server]\nhost = \"{s['host']}\"\nport = {s['port']}\n\n"
+        f"[server]\nhost = \"{s['host']}\"\nport = {s['port']}\n"
+        f"trust_home_network = {'true' if s['trust_home_network'] else 'false'}\n\n"
         f"[auth]\npin_salt = \"{salt.hex()}\"\npin_hash = \"{_hash(pin, salt)}\"\n",
         encoding="utf-8")
     # A new PIN logs out every phone
@@ -117,6 +120,23 @@ def is_local(client_host: str | None, headers) -> bool:
         return False
     proxied = any(h in headers for h in ("x-forwarded-for", "tailscale-user-login", "forwarded"))
     return not proxied
+
+
+def is_home_network(client_host: str | None, headers) -> bool:
+    """trust_home_network = true in config/server.toml: devices on your own network (e.g. your
+    laptop on the same Wi-Fi) get in without a PIN. Only private addresses (192.168.x, 10.x,
+    172.16-31.x) count - never the internet, a VPN like Tailscale (100.x), or a proxy."""
+    if not server_settings()["trust_home_network"]:
+        return False
+    try:
+        ip = ipaddress.ip_address((client_host or "").split("%")[0])
+    except ValueError:
+        return False
+    if getattr(ip, "ipv4_mapped", None):
+        ip = ip.ipv4_mapped
+    lan = ip.is_private and not ip.is_loopback and ip not in ipaddress.ip_network("100.64.0.0/10")
+    proxied = any(h in headers for h in ("x-forwarded-for", "tailscale-user-login", "forwarded"))
+    return lan and not proxied
 
 
 if __name__ == "__main__":
