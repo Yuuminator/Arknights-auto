@@ -15,6 +15,7 @@ from .sleeper import SLEEPER, wake_timers_allowed
 
 router = APIRouter(prefix="/api/base")
 _runner = None          # set by server.app (avoids a circular import)
+wake_sources: list = []  # other things the PC should wake for (e.g. auto-farm): fn() -> epoch | None
 
 
 def attach(runner) -> None:
@@ -269,7 +270,7 @@ def set_sleep(body: SleepBody):
     if body.idle_minutes is not None:
         p["sleep_idle_minutes"] = body.idle_minutes
     p = bp.save(p)
-    SLEEPER.ensure(_next_due(p), p["sleep_between"] and p["auto"])
+    _sync_wake(p)
     msg = ("Sleep between shifts on: the PC wakes for each shift and sleeps again if nobody is using it."
            if p["sleep_between"] else "Sleep between shifts off: the PC stays awake while auto-rotate is on.")
     if _runner:
@@ -293,8 +294,24 @@ def _maybe_sleep() -> None:
     if _runner is None:
         return
     p = bp.load()
-    SLEEPER.ensure(_next_due(p), p["sleep_between"] and p["auto"])
+    _sync_wake(p)
     SLEEPER.after_shift(p, _busy, lambda text, level="INFO": _runner._say(text, level), _runner._emit)
+
+
+def _next_wake(p: dict) -> float | None:
+    """The earliest thing to wake the PC for: the next base shift or another wake source."""
+    times = [_next_due(p)]
+    for fn in wake_sources:
+        try:
+            times.append(fn())
+        except Exception:
+            pass
+    times = [t for t in times if t]
+    return min(times) if times else None
+
+
+def _sync_wake(p: dict) -> None:
+    SLEEPER.ensure(_next_wake(p), bool(p["sleep_between"]))
 
 
 def _next_due(p: dict) -> float | None:
@@ -357,7 +374,7 @@ def _auto_loop() -> None:
             # stay awake while auto-rotate is on - unless "sleep between shifts" is on, then
             # only while a job runs (Windows' wake task brings the PC back for each shift)
             _keep_awake(bool(p["auto"]) and (not p["sleep_between"] or _busy()))
-            SLEEPER.ensure(_next_due(p), p["sleep_between"] and p["auto"])
+            _sync_wake(p)
             if not p["auto"] or _runner is None:
                 continue
             due = is_due(p, time.time())

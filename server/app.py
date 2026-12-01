@@ -22,7 +22,7 @@ from addons.emulator.mumu import EmulatorError
 from addons.planner.api import router as planner_router
 from addons.planner.api import replan, saved
 from addons.planner.inventory import info as inventory_info
-from server import auth, settings
+from server import auth, autofarm, settings
 from server.commands import parse, parse_many
 from server.maa import events
 from server.maa import tasks as task_builders
@@ -316,6 +316,52 @@ def set_settings(body: SettingsBody):
     return s
 
 
+# ---------------------------------------------------------------------------- auto-farm
+class AutoFarmBody(BaseModel):
+    enabled: bool | None = None
+    time: str | None = None
+    stage: str | None = None
+    mall: bool | None = None
+    award: bool | None = None
+
+
+def queue_autofarm(s: dict) -> dict:
+    """[ADD-ON schedule, MAA tasks] Today's auto-farm: stage until sanity runs out, then the
+    credit store and rewards if ticked. Afterwards the PC may go back to sleep (Base tab
+    "Sleep between shifts")."""
+    extras = [k for k in ("mall", "award") if s.get(k)]
+    label, tasks = task_builders.farm_with_extras(s["stage"], None, settings.potions_for_job(), extras)
+    job = runner.submit("farm", source="auto", label=f"Auto-farm: {label}", task_list=tasks,
+                        on_done=lambda j: base_api._maybe_sleep())
+    return job.public()
+
+
+autofarm_wake = lambda: autofarm.next_run(autofarm.get())   # noqa: E731
+base_api.wake_sources.append(autofarm_wake)
+
+
+@app.get("/api/autofarm")
+def get_autofarm():
+    return autofarm.public()
+
+
+@app.post("/api/autofarm")
+def set_autofarm(body: AutoFarmBody):
+    try:
+        s = autofarm.update(body.model_dump())
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    pub = autofarm.public(s)
+    if body.enabled is not None or body.time is not None:
+        if s["enabled"]:
+            when = time.strftime("%a %H:%M", time.localtime(pub["next_run"]))
+            runner._say(f"Auto-farm on: {s['stage']} every day at {s['time']} (next: {when}).")
+        elif body.enabled is False:
+            runner._say("Auto-farm off.")
+    runner._emit({"type": "autofarm"})
+    return pub
+
+
 # ---------------------------------------------------------------------------- planner farming
 class PlanFarmBody(BaseModel):
     stage: str | None = None      # one stage from the saved plan, or None for all of them
@@ -582,6 +628,7 @@ def main():
     from server import updater
     updater.cleanup_old_exes()
     runner._say(f"Control panel started (port {s['port']}, version {updater.current_version()}).")
+    autofarm.start_loop(queue_autofarm, runner._say)
     try:
         uvicorn.run(app, host=s["host"], port=s["port"], log_level="warning")
     finally:

@@ -23,7 +23,7 @@ export const app = $state({
   events: [],
   toasts: [],
   // bumped when the server says something changed, so open views reload
-  tick: { base: 0, plan: 0, inventory: 0, recruit: 0 },
+  tick: { base: 0, plan: 0, inventory: 0, recruit: 0, autofarm: 0 },
   // looks (saved on this device)
   theme: ls.get("ak.themeMode", "system"),         // system | dark | light
   wallOn: ls.get("ak.wallOn", true),
@@ -157,6 +157,7 @@ function connectWs() {
       case "inventory": app.tick.inventory++; break;
       case "plan_updated": case "plan_done": app.tick.plan++; break;
       case "base": app.tick.base++; break;
+      case "autofarm": app.tick.autofarm++; break;
       case "recruit": app.tick.recruit++; break;
       case "sanity": refreshSanity(); break;
       case "progress": refreshProgress(); break;

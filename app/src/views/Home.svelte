@@ -92,6 +92,19 @@
     return { cur, next: p.shifts[nextIdx], due, auto: !!p.auto };
   });
 
+  // auto-farm: once a day at a set time
+  let af = $state(null);
+  let afMsg = $state("");
+  async function loadAf() { try { af = await api("/api/autofarm"); } catch { af = null; } }
+  $effect(() => { app.tick.autofarm; loadAf(); });
+  async function saveAf(changes) {
+    afMsg = "";
+    try { af = await api("/api/autofarm", changes); return true; }
+    catch (e) { afMsg = e.message || String(e); loadAf(); return false; }
+  }
+  const afNext = $derived(af?.enabled && af.next_run
+    ? (af.next_run * 1000 <= nowTick + 60000 ? "due now" : dayTime(new Date(af.next_run * 1000))) : "");
+
   const anniTooMany = $derived(extras.annihilation && anni && (+anniTimes || 1) > anni.left);
 
   const POTION = 80;
@@ -212,6 +225,7 @@
       {#if daily}
         <span class="value">{#if daily.done}<span class="status-chip good"><Icon name="check" size={12} /> Done</span>{:else}<span class="status-chip warn"><Icon name="alert" size={12} /> Not done</span>{/if}</span>
         <span class="muted small">{daily.done ? (daily.daily_at ? `Daily ran ${hhmm(daily.daily_at)}` : `Rewards claimed ${hhmm(daily.rewards_at)}`) : `Resets in ${untilText(daily.resets_at)}`}</span>
+        {#if af?.enabled && af.award && afNext}<span class="muted small">Auto-farm {afNext === "due now" ? "is due now" : afNext}</span>{/if}
       {:else}<span class="muted small">…</span>{/if}
     </div>
 
@@ -344,6 +358,36 @@
       {/if}
     </section>
 
+    <section class="card autofarm">
+      <div class="card-head"><h2>Auto-farm</h2><span class="badge addon">ADD-ON</span></div>
+      {#if af}
+        <div class="af-row">
+          <label class="switch"><input type="checkbox" checked={af.enabled}
+            onchange={async (e) => { const el = e.currentTarget;
+              if (!(await saveAf({ enabled: el.checked, stage: af.stage || stage.trim().toUpperCase() }))) el.checked = af.enabled; }} />
+            Every day at</label>
+          <input type="time" class="af-time" value={af.time} aria-label="Time of day"
+                 onchange={(e) => e.currentTarget.value && saveAf({ time: e.currentTarget.value })} />
+        </div>
+        <div class="af-row">
+          <label class="row small">Stage
+            <input class="af-stage" value={af.stage} placeholder="1-7" spellcheck="false" autocomplete="off" aria-label="Auto-farm stage"
+                   onchange={(e) => saveAf({ stage: e.currentTarget.value })} /></label>
+          {#if stage.trim() && stage.trim().toUpperCase() !== af.stage}
+            <button class="btn sm" onclick={() => saveAf({ stage: stage.trim().toUpperCase() })}>Use {stage.trim().toUpperCase()}</button>
+          {/if}
+        </div>
+        <div class="also">
+          <label class="toggle" title="After farming: visit friends for credits, then shop"><input type="checkbox" checked={af.mall} onchange={(e) => saveAf({ mall: e.currentTarget.checked })} /> Credit store</label>
+          <label class="toggle" title="At the end: daily + weekly mission rewards and mail"><input type="checkbox" checked={af.award} onchange={(e) => saveAf({ award: e.currentTarget.checked })} /> Daily & weekly rewards</label>
+        </div>
+        {#if afMsg}<p class="small bad">{afMsg}</p>{/if}
+        <p class="muted small">{af.enabled
+          ? `Next: ${afNext}. Farms ${af.stage} until sanity runs out${app.settings.use_potions ? ` (up to ${app.settings.potion_max} potions)` : ""}. If the PC is off then, it runs when the app starts later that day.`
+          : "Off. Pick a stage and a time, then turn it on."}</p>
+      {:else}<p class="muted small">…</p>{/if}
+    </section>
+
     <section class="card">
       <div class="card-head"><h2>Quick</h2><span class="badge maa">MAA</span></div>
       <div class="quick">
@@ -460,6 +504,10 @@
   .opts .off { opacity: .45; }
   .opts input[type=number] { width: 60px; min-height: 28px; padding: 2px 6px; }
   .also { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+  .af-time { min-height: 30px; padding: 2px 8px; font-weight: 650; }
+  .af-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .af-stage { width: 110px; min-height: 30px; padding: 2px 8px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+  .bad { color: var(--bad); }
   .also .mini { width: 46px; min-height: 26px; padding: 1px 5px; }
 
   .big { font-size: 17px; font-weight: 700; }
