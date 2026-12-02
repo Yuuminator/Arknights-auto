@@ -381,6 +381,14 @@
         <div class="also">
           <label class="toggle" title="After farming: visit friends for credits, then shop"><input type="checkbox" checked={af.mall} onchange={(e) => saveAf({ mall: e.currentTarget.checked })} /> Credit store</label>
           <label class="toggle" title="At the end: daily + weekly mission rewards and mail"><input type="checkbox" checked={af.award} onchange={(e) => saveAf({ award: e.currentTarget.checked })} /> Daily & weekly rewards</label>
+          <label class="toggle" title="First thing, before farming: recruitments with the best tags (5★ when possible; Top Operator slots are left for you). The daily mission wants 3.">
+            <input type="checkbox" checked={af.recruit} onchange={(e) => saveAf({ recruit: e.currentTarget.checked })} /> Recruitment
+            <input type="number" class="mini" min="1" max="10" value={af.recruit_times} aria-label="Recruitments per day"
+                   onchange={(e) => saveAf({ recruit_times: parseInt(e.currentTarget.value, 10) || 3 })} />×</label>
+          {#if af.recruit}
+            <label class="toggle" title="If all recruitment slots are still busy, finish them with Expedited Plans so the new recruitments can start">
+              <input type="checkbox" checked={af.recruit_expedite} onchange={(e) => saveAf({ recruit_expedite: e.currentTarget.checked })} /> Use Expedited Plans</label>
+          {/if}
         </div>
         <label class="switch" title="When an automatic run finishes (auto-farm or a base shift) and nothing else is queued, close MuMu entirely. Not after jobs you start yourself."><input type="checkbox" checked={app.settings.close_emulator_after_auto !== false} onchange={(e) => saveSettings({ close_emulator_after_auto: e.currentTarget.checked })} /> Close MuMu afterwards</label>
         <div class="af-row">
@@ -398,7 +406,7 @@
         {/if}
         {#if afMsg}<p class="small bad">{afMsg}</p>{/if}
         <p class="muted small">{af.enabled
-          ? `Next: ${afNext}. Farms ${af.stage} until sanity runs out${app.settings.use_potions ? ` (up to ${app.settings.potion_max} potions)` : ""}. If the PC is off then, it runs when the app starts later that day.`
+          ? `Next: ${afNext}. ${af.recruit ? `Recruits ${af.recruit_times}×, then farms` : "Farms"} ${af.stage} until sanity runs out${app.settings.use_potions ? ` (up to ${app.settings.potion_max} potions)` : ""}. If the PC is off then, it runs when the app starts later that day.`
           : "Off. Pick a stage and a time, then turn it on."}</p>
       {:else}<p class="muted small">…</p>{/if}
     </section>

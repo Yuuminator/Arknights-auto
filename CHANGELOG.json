@@ -3,6 +3,7 @@
     "version": "2.4.1",
     "date": "",
     "items": [
+      "Auto-farm also does the daily recruitments (3 by default, before claiming the rewards). Turn it off or change the number on the Auto-farm card.",
       "\"What's new\" window: after an update the app shows what changed (you can open it again in Settings → Updates).",
       "Only one copy of the app: opening it again brings back the window that's already open (also from the tray).",
       "Smoother buttons: colors fade when you hover or click instead of jumping.",

@@ -25,6 +25,9 @@ DEFAULTS = {
     "stage": "",
     "mall": True,             # credit store & friends after farming
     "award": True,            # daily + weekly rewards at the end
+    "recruit": True,          # recruitments first (the daily mission wants 3)
+    "recruit_times": 3,
+    "recruit_expedite": False,  # use Expedited Plans when the slots are still busy
     "sleep": False,           # Windows wakes the PC for it; afterwards it sleeps again if unused
     "sleep_idle_minutes": 10, # ...and nobody touched it for this long
     "last_run": "",           # YYYY-MM-DD of the last day it ran (or was skipped on purpose)
@@ -62,12 +65,14 @@ def update(changes: dict, now: datetime | None = None) -> dict:
     now = now or datetime.now()
     s = get()
     before = (s["enabled"], s["time"])
-    for k in ("enabled", "mall", "award", "sleep"):
+    for k in ("enabled", "mall", "award", "sleep", "recruit", "recruit_expedite"):
         if changes.get(k) is not None:
             s[k] = bool(changes[k])
     if changes.get("time") is not None:
         h, m = _parse_time(changes["time"])
         s["time"] = f"{h:02d}:{m:02d}"
+    if changes.get("recruit_times") is not None:
+        s["recruit_times"] = max(1, min(10, int(changes["recruit_times"])))
     if changes.get("sleep_idle_minutes") is not None:
         s["sleep_idle_minutes"] = max(1, min(120, int(changes["sleep_idle_minutes"])))
     if changes.get("stage") is not None:

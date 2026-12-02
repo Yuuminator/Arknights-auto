@@ -59,7 +59,7 @@ def test_queued_job_farms_until_out_then_store_and_rewards(monkeypatch):
     seen = {}
     monkeypatch.setattr(app_mod.runner, "submit", lambda *a, **k: seen.update(k) or type(
         "J", (), {"public": lambda self: {}})())
-    app_mod.queue_autofarm({"stage": "1-7", "mall": True, "award": True})
+    app_mod.queue_autofarm({"stage": "1-7", "mall": True, "award": True, "recruit": False})
     types = [t["type"] for t in seen["task_list"]]
     assert types == ["StartUp", "Fight", "Mall", "Award", "Award"]
     fight = seen["task_list"][1]["params"]
@@ -83,3 +83,20 @@ def test_after_the_run_it_sleeps_with_its_own_setting(monkeypatch):
     app_mod.queue_autofarm({"stage": "1-7", "mall": False, "award": True, "sleep": True, "sleep_idle_minutes": 7})
     seen["on_done"](None)
     assert slept == [(True, 7)]
+
+
+def test_daily_run_recruits_three_times_before_the_rewards(monkeypatch):
+    from server import app as app_mod
+    seen = {}
+    monkeypatch.setattr(app_mod.runner, "submit", lambda *a, **k: seen.update(k) or type(
+        "J", (), {"public": lambda self: {}})())
+    s = autofarm.update({"stage": "1-7"})                      # recruitment is on by default
+    assert s["recruit"] and s["recruit_times"] == 3 and not s["recruit_expedite"]
+    app_mod.queue_autofarm(s)
+    types = [t["type"] for t in seen["task_list"]]
+    assert types == ["StartUp", "Recruit", "Fight", "Mall", "Award", "Award"]
+    rec = seen["task_list"][1]["params"]
+    assert rec["times"] == 3 and rec["expedite"] is False and 6 not in rec["select"]   # Top Operator left for you
+    assert "recruitment ×3" in seen["label"]
+    s = autofarm.update({"recruit_times": 99, "recruit_expedite": True})
+    assert s["recruit_times"] == 10 and s["recruit_expedite"]

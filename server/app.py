@@ -349,6 +349,9 @@ class AutoFarmBody(BaseModel):
     stage: str | None = None
     mall: bool | None = None
     award: bool | None = None
+    recruit: bool | None = None
+    recruit_times: int | None = None
+    recruit_expedite: bool | None = None
     sleep: bool | None = None
     sleep_idle_minutes: int | None = None
 
@@ -359,6 +362,12 @@ def queue_autofarm(s: dict) -> dict:
     "Sleep between shifts")."""
     extras = [k for k in ("mall", "award") if s.get(k)]
     label, tasks = task_builders.farm_with_extras(s["stage"], None, settings.potions_for_job(), extras)
+    if s.get("recruit", True):
+        # recruitments right after the game opens: they don't need sanity, and they're done
+        # before the rewards are claimed, so the daily "recruit" mission counts
+        n = int(s.get("recruit_times") or 3)
+        tasks.insert(1, task_builders.recruit(n, bool(s.get("recruit_expedite"))))
+        label += f" + recruitment ×{n}"
     job = runner.submit("farm", source="auto", label=f"Auto-farm: {label}", task_list=tasks,
                         on_done=lambda j: base_api.sleep_after(s.get("sleep", False),
                                                                 s.get("sleep_idle_minutes", 10)))
