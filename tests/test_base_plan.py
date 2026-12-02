@@ -237,3 +237,10 @@ def test_wake_up_only_for_things_that_want_it(monkeypatch):
     assert base_api._next_wake(p) == 500.0                      # the earlier of the two
     monkeypatch.setattr(base_api, "wake_sources", [lambda: None])
     assert base_api._next_wake(p) == 1000.0 + 12 * 3600
+
+
+def test_a_fresh_install_has_shift_lengths(tmp_plan):
+    # no plan saved yet (new install): the Base tab still needs every field, e.g. "Shifts: 12 h / ..."
+    p = bp.load()
+    assert p["shift_hours"] == [p["interval_hours"]] * len(p["shifts"])
+    assert p["shifts"][:3] == ["1", "2", "3"]

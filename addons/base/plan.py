@@ -88,7 +88,7 @@ def load() -> dict:
     try:
         return normalize(json.loads(FILE.read_text(encoding="utf-8")))
     except (OSError, ValueError):
-        return default_plan()
+        return normalize(default_plan())    # fill in everything (e.g. shift lengths) like a saved plan
 
 
 def save(plan: dict) -> dict:

@@ -33,6 +33,7 @@ export const app = $state({
   update: null,
   sleepUntil: 0,          // "going to sleep" countdown end (ms), 0 = none
   confirm: null,          // the open confirmation window (lib/ConfirmDialog.svelte), or null
+  whatsNew: null,         // { versions: [...] } while the "What's new" window is open
   myWalls: ls.get("ak.myWalls", []),   // official wallpapers downloaded on this PC (server/wallpapers.py)
 });
 const walls = () => [...BUILT_IN, ...app.myWalls.map((w) => w.url)];
@@ -60,6 +61,37 @@ export function answerConfirm(yes) {
   confirmDone = null;
   app.confirm = null;
   done?.(!!yes);
+}
+
+// ------------------------------------------------------------------ what's new after an update
+// Sortable version, like server/updater.py: 2.4.1-dev.2 < 2.4.1 < 2.4.2
+export function vkey(v) {
+  const [base, dev] = String(v || "0").split("-");
+  const n = (base.match(/\d+/g) || []).slice(0, 3).map(Number);
+  while (n.length < 3) n.push(0);
+  const d = dev && /dev/.test(dev) ? [0, Number((dev.match(/\d+/) || [0])[0])] : [1, 0];
+  return [...n, ...d];
+}
+const vcmp = (a, b) => { const x = vkey(a), y = vkey(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+
+async function changelog() {
+  try { return (await api("/api/changelog")).versions || []; } catch { return []; }
+}
+// After an update: show what changed since the version this device last saw (once).
+async function checkWhatsNew() {
+  const cur = app.version?.version;
+  if (!cur) return;
+  const seen = ls.get("ak.seenVersion", null);
+  ls.set("ak.seenVersion", cur);
+  if (!seen || vcmp(cur, seen) <= 0) return;          // first run, or nothing newer
+  const release = cur.split("-")[0];                  // a testing build shows its coming release's notes
+  const versions = (await changelog()).filter((v) => vcmp(v.version, seen.split("-")[0]) > 0 && vcmp(v.version, release) <= 0
+                                                  && v.items?.length);
+  if (versions.length) app.whatsNew = { versions, from: seen, to: cur };
+}
+export async function openWhatsNew() {
+  const versions = (await changelog()).filter((v) => v.items?.length).slice(0, 4);
+  app.whatsNew = { versions, to: app.version?.version };
 }
 
 // ------------------------------------------------------------------ theme + wallpaper
@@ -156,6 +188,7 @@ export async function boot() {
   refreshSanity();
   refreshProgress();
   refreshMyWalls();
+  checkWhatsNew();
   app.ready = true;
   connectWs();
   setInterval(refreshEmulator, 15000);

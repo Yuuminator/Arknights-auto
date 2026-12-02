@@ -586,6 +586,15 @@ def version():
     return {"version": updater.current_version()}
 
 
+@app.get("/api/changelog")
+def changelog():
+    """What changed in each version (CHANGELOG.json), newest first - for the "What's new" window."""
+    try:
+        return {"versions": json.loads((ROOT / "CHANGELOG.json").read_text(encoding="utf-8"))}
+    except (OSError, ValueError):
+        return {"versions": []}
+
+
 @app.get("/api/update/check")
 async def update_check():
     from server import updater

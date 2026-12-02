@@ -1,6 +1,6 @@
 <script>
   import { app, setTheme, pickWallpaper, saveLooks, checkUpdate, toast, savedPref, saveSettings,
-           setWallpaper, setMyWalls, askConfirm } from "../lib/state.svelte.js";
+           setWallpaper, setMyWalls, askConfirm, openWhatsNew } from "../lib/state.svelte.js";
   import { api } from "../lib/api.js";
   import Icon from "../lib/Icon.svelte";
 
@@ -167,6 +167,7 @@
       </div>
     {/if}
     <div class="row wrap">
+      <button class="btn" onclick={openWhatsNew}><Icon name="info" size={14} /> What's new</button>
       <button class="btn" onclick={check} disabled={checking}><Icon name="refresh" size={14} /> {checking ? "Checking…" : "Check for updates"}</button>
       {#if app.update?.available && app.me.local}
         <button class="btn primary" onclick={update} disabled={updating}><Icon name="download" size={14} /> {updating ? "Updating…" : app.update.switching ? `Switch to ${chan === "testing" ? "Testing" : "Stable"} v${app.update.latest}` : `Update to v${app.update.latest}`}</button>

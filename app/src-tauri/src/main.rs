@@ -79,6 +79,9 @@ fn stop_server(port: u16) {
 
 fn main() {
     tauri::Builder::default()
+        // Only one copy of the app: opening it again (shortcut, Start menu) brings the running
+        // window back - also from the tray - instead of starting a second app and tray icon.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
         .setup(|app| {
             let root = project_root();
             let port = root.as_deref().map(panel_port).unwrap_or(8000);

@@ -96,11 +96,17 @@ code { font: 12px var(--mono); background: var(--glass-2); padding: 1px 5px; bor
 .badge.addon { color: var(--addon); background: color-mix(in srgb, var(--addon) 12%, transparent); }
 
 /* ============================================================ controls */
+/* every clickable thing eases its hover/press colours (components can still set their own) */
+:where(button, a, label, select, input, [role="radio"], [role="button"], .chip, .toggle, .switch) {
+  transition: background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease,
+              opacity .2s ease, transform .12s ease, filter .2s ease;
+}
 .btn {
   appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   border: 1px solid var(--line); background: var(--glass-2); color: var(--text);
   border-radius: 10px; padding: 7px 13px; min-height: 36px; font: inherit; font-weight: 600; cursor: pointer;
-  transition: background .15s, border-color .15s, transform .06s, opacity .15s; white-space: nowrap;
+  transition: background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease,
+              transform .12s ease, opacity .2s ease; white-space: nowrap;
 }
 .btn:hover { border-color: var(--line-2); background: color-mix(in srgb, var(--glass-2) 70%, var(--text) 6%); }
 .btn:active { transform: translateY(1px); }

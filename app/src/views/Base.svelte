@@ -283,6 +283,19 @@
     plan.rooms.splice(i, 1);
     save();
   }
+  // a click on the dimmed area around a window closes it (press and release both outside,
+  // so dragging from inside the window to outside doesn't close it)
+  let downOutside = false;
+  const outside = (e, el) => {
+    const r = el.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  function downAt(e) { downOutside = outside(e, e.currentTarget); }
+  function closeIfOutside(e, el) {
+    if (downOutside && outside(e, el)) el.close();
+    downOutside = false;
+  }
+
   function addRoom() {
     const t = addType, id = `${t}-${Date.now().toString(36)}`;
     plan.rooms.push({ id, type: t, label: types[t].label, slots: types[t].max_slots, skip: false, product: types[t].products?.[0] });
@@ -493,7 +506,7 @@
 {/if}
 
 <!-- ============================== operator picker -->
-<dialog bind:this={pickerEl} class="picker" use:skillHover={{ nameOf }}>
+<dialog bind:this={pickerEl} class="picker" use:skillHover={{ nameOf }} onpointerdown={downAt} onclick={(e) => closeIfOutside(e, pickerEl)}>
   {#if pick && plan}
     <header class="ph">
       <div class="pt">
@@ -604,7 +617,7 @@
 </dialog>
 
 <!-- ============================== room editor -->
-<dialog bind:this={roomsEl} class="rooms">
+<dialog bind:this={roomsEl} class="rooms" onpointerdown={downAt} onclick={(e) => closeIfOutside(e, roomsEl)}>
   {#if plan}
     <div class="card-head"><h2>Rooms</h2><button class="btn ghost icon" onclick={() => roomsEl.close()} aria-label="Close"><Icon name="x" /></button></div>
     <p class="muted small">Same order as in the game (left to right). "Skip" = MAA never touches that room.</p>
