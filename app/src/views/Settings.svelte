@@ -17,15 +17,28 @@
     try { await api("/api/pin", { pin: newPin }); newPin = ""; pinMsg = { ok: true, text: "PIN saved. Phones need to log in again." }; app.me.pin_set = true; }
     catch (err) { pinMsg = { ok: false, text: err.message }; }
   }
+  const chan = $derived(app.update?.channel || "stable");
+  let switchingChan = $state(false);
+  async function setChannel(c) {
+    if (c === chan) return;
+    switchingChan = true;
+    try { app.update = await api("/api/update/channel", { channel: c }); }
+    catch (e) { toast(e.message, "bad"); }
+    switchingChan = false;
+  }
   async function check() { checking = true; await checkUpdate(true); checking = false; }
   async function saveRepo() {
     try { await api("/api/update/repo", { repo: repo.trim() }); toast("Saved.", "good"); await check(); }
     catch (e) { toast(e.message, "bad"); }
   }
   async function update() {
-    if (!await askConfirm({ title: `Install version ${app.update?.latest || "update"}?`, icon: "download", ok: "Update now",
-      text: ["The new version is downloaded and installed now. The app restarts itself when it's done.",
-             "Your settings, base plan, wallpapers and other data are kept."] })) return;
+    const sw = app.update?.switching, testing = chan === "testing";
+    if (!await askConfirm({
+      title: sw ? `Switch to ${testing ? "Testing" : "Stable"} (v${app.update.latest})?` : `Install version ${app.update?.latest || "update"}?`,
+      icon: "download", ok: sw ? "Switch now" : "Update now", danger: sw && testing,
+      text: [sw && testing ? "Testing builds have the newest features but may have bugs. You can switch back to Stable any time."
+             : sw ? "This puts the stable version back on this PC." : "The new version is downloaded and installed now.",
+             "The app restarts itself when it's done. Your settings, base plan, wallpapers and other data are kept."] })) return;
     updating = true;
     try {
       const r = await api("/api/update/apply", {});
@@ -138,14 +151,25 @@
   <section class="card">
     <div class="card-head"><h2>Updates</h2><span class="muted small">{app.version?.version ? `Installed v${app.version.version}` : ""}</span></div>
     {#if app.update?.available}
-      <p class="note good">Version <b>{app.update.latest}</b> is available.</p>
+      <p class="note good">{app.update.switching ? app.update.message : `Version ${app.update.latest} is available.`}</p>
     {:else if app.update?.message}
       <p class="muted small">{app.update.message}</p>
+    {/if}
+    {#if app.me.local}
+      <div class="chan">
+        <span class="muted small">Channel</span>
+        <div class="seg" role="radiogroup" aria-label="Update channel">
+          {#each [["stable", "Stable"], ["testing", "Testing"]] as [v, l]}
+            <button role="radio" aria-checked={chan === v} class:on={chan === v} disabled={switchingChan} onclick={() => setChannel(v)}>{l}</button>
+          {/each}
+        </div>
+        <span class="muted small">{chan === "testing" ? "Newest features first, may have bugs" : "Tested releases"}</span>
+      </div>
     {/if}
     <div class="row wrap">
       <button class="btn" onclick={check} disabled={checking}><Icon name="refresh" size={14} /> {checking ? "Checking…" : "Check for updates"}</button>
       {#if app.update?.available && app.me.local}
-        <button class="btn primary" onclick={update} disabled={updating}><Icon name="download" size={14} /> {updating ? "Updating…" : `Update to v${app.update.latest}`}</button>
+        <button class="btn primary" onclick={update} disabled={updating}><Icon name="download" size={14} /> {updating ? "Updating…" : app.update.switching ? `Switch to ${chan === "testing" ? "Testing" : "Stable"} v${app.update.latest}` : `Update to v${app.update.latest}`}</button>
       {/if}
     </div>
     {#if app.me.local}
@@ -211,6 +235,7 @@
 </div>
 
 <style>
+  .chan { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .kit { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
   .kit .sub { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
