@@ -33,7 +33,12 @@ this project adds the app, emulator auto-start, a planner, a base rotation tool 
 - **Arknights (Global/EN)** installed in the emulator and logged in once
 - The emulator's resolution set to **1920×1080** (MAA needs that on Global)
 
-**Install:**
+**Install (setup file):** if someone sent you `Arknights-Auto-Daily-Setup-<version>.exe`, double-click it.
+- If Windows SmartScreen says it "protected your PC", click **More info → Run anyway**.
+- Pick a folder on a drive with about 2 GB free. A window then shows MAA, Python and game data downloading (5-15 minutes).
+- It adds a Start menu shortcut (and a Desktop one if you tick it), and an uninstaller in *Settings → Apps*.
+
+**Install (ZIP):**
 1. On GitHub, click **Code → Download ZIP**.
 2. Unzip it somewhere with space, for example `D:\Arknights Auto Daily`.
 3. Double-click **`Install.bat`**.
@@ -181,11 +186,16 @@ npx tauri build --no-bundle; Copy-Item src-tauri\target\release\arknights-auto-d
 
 Tests: `.venv\Scripts\python.exe -m pytest`.
 
+**Setup file for other PCs:** `.\build-installer.ps1` builds `dist\Arknights-Auto-Daily-Setup-<VERSION>.exe` (~5 MB) with
+Inno Setup (portable copy in `tools\innosetup`). It packs the app's files as they are in the folder, minus anything git ignores,
+so your settings, PIN, plans and logs are never in it. The setup runs `setup.ps1` to download the rest on the other PC.
+
 ## Folder layout
 
 ```
 Arknights Auto Daily.exe   the desktop app (built from app/src-tauri)
 Install.bat  Start.bat     installer / browser version
+build-installer.ps1  installer/   builds the setup file for other PCs (Inno Setup)
 setup.ps1  env.ps1  start-server.ps1  run-daily.ps1  register-tasks.ps1  VERSION
 app/                 [ADD-ON] the interface (Svelte) + desktop shell (Tauri)
 server/              [ADD-ON] local server (FastAPI): API, job queue, updater; web/ = built interface

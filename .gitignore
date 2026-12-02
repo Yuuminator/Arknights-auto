@@ -33,3 +33,6 @@ __pycache__/
 # OS
 Thumbs.db
 desktop.ini
+
+# Installer build output (build-installer.ps1)
+dist/

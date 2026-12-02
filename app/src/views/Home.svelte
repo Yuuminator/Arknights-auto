@@ -381,6 +381,7 @@
           <label class="toggle" title="After farming: visit friends for credits, then shop"><input type="checkbox" checked={af.mall} onchange={(e) => saveAf({ mall: e.currentTarget.checked })} /> Credit store</label>
           <label class="toggle" title="At the end: daily + weekly mission rewards and mail"><input type="checkbox" checked={af.award} onchange={(e) => saveAf({ award: e.currentTarget.checked })} /> Daily & weekly rewards</label>
         </div>
+        <label class="switch" title="When an automatic run finishes (auto-farm or a base shift) and nothing else is queued, close MuMu entirely. Not after jobs you start yourself."><input type="checkbox" checked={app.settings.close_emulator_after_auto !== false} onchange={(e) => saveSettings({ close_emulator_after_auto: e.currentTarget.checked })} /> Close MuMu afterwards</label>
         {#if afMsg}<p class="small bad">{afMsg}</p>{/if}
         <p class="muted small">{af.enabled
           ? `Next: ${afNext}. Farms ${af.stage} until sanity runs out${app.settings.use_potions ? ` (up to ${app.settings.potion_max} potions)` : ""}. If the PC is off then, it runs when the app starts later that day.`

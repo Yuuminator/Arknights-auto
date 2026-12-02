@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { app, toast, call } from "../lib/state.svelte.js";
+  import { app, toast, call, saveSettings } from "../lib/state.svelte.js";
   import { api, avatar, dayTime } from "../lib/api.js";
   import { skillHover } from "../lib/skillhover.js";
   import Icon from "../lib/Icon.svelte";
@@ -356,6 +356,7 @@
     </div>
     <div class="group">
       <span class="label">How shifts run</span>
+      <label class="switch" title="When an automatic run finishes (auto-farm or a base shift) and nothing else is queued, close MuMu entirely. Not after jobs you start yourself."><input type="checkbox" checked={app.settings.close_emulator_after_auto !== false} onchange={(e) => saveSettings({ close_emulator_after_auto: e.currentTarget.checked })} /> Close MuMu afterwards</label>
       <label class="switch" title="Tap the game's Rest Ops button to fill the dorms instead of placing operators one by one"><input type="checkbox" checked={plan.rest_ops !== false} onchange={(e) => setRest(e.currentTarget.checked)} /> Rest Ops for dorms</label>
       <label class="switch" title="Switch work rooms with your saved in-game formations (shift 1 = Formation 1 …): one tap per room"><input type="checkbox" checked={!!plan.formations} onchange={(e) => setForm(e.currentTarget.checked)} /> In-game formations</label>
       {#if plan.formations}<button class="btn sm" onclick={checkForm} title="Opens the formation screen and reports what it would tap. Swaps nothing.">Check (look only)</button>{/if}

@@ -1,7 +1,7 @@
 """Shared test setup: tests never write to the real logs/panel.log or data/progress.json."""
 import pytest
 
-from server import autofarm, progress
+from server import autofarm, progress, settings
 from server.maa import runner as runner_mod
 
 
@@ -11,3 +11,4 @@ def _no_real_panel_log(tmp_path, monkeypatch):
     monkeypatch.setattr(progress, "FILE", tmp_path / "progress.json")
     monkeypatch.setattr(runner_mod, "HISTORY_FILE", tmp_path / "jobs.json")
     monkeypatch.setattr(autofarm, "FILE", tmp_path / "autofarm.json")
+    monkeypatch.setattr(settings, "FILE", tmp_path / "settings.json")

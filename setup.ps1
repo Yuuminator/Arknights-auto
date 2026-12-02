@@ -1,4 +1,4 @@
-# One-step setup. Double-click Install.bat (it runs this), or:
+﻿# One-step setup. Double-click Install.bat (it runs this), or:
 #   powershell -ExecutionPolicy Bypass -File .\setup.ps1
 #
 # Everything is downloaded INTO this folder (put the folder on a drive with ~2 GB free).
@@ -6,11 +6,18 @@
 #   -Shortcuts yes|no|ask  desktop shortcuts. Default: ask
 #   -NoStart             don't open the control panel at the end
 #   -Force               re-download tools
+#   -PauseOnError        keep the window open on an error (the installer uses this)
 param(
     [ValidateSet('yes', 'no', 'ask')][string]$Shortcuts = 'ask',
     [switch]$NoStart,
-    [switch]$Force
+    [switch]$Force,
+    [switch]$PauseOnError
 )
+trap {
+    Write-Host "`n  Setup stopped: $_" -ForegroundColor Red
+    if ($PauseOnError) { Read-Host '  Press Enter to close' | Out-Null }
+    exit 1
+}
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # makes downloads much faster

@@ -12,6 +12,7 @@ FILE = ROOT / "data" / "settings.json"
 DEFAULTS = {
     "use_potions": False,   # Sanity Potions when sanity runs out
     "potion_max": 1,        # most potions one farming job may use
+    "close_emulator_after_auto": True,   # close MuMu when automatic jobs (auto-farm, base shifts) finish
 }
 
 
@@ -23,8 +24,11 @@ def get() -> dict:
     return {k: saved.get(k, v) for k, v in DEFAULTS.items()}
 
 
-def update(use_potions: bool | None = None, potion_max: int | None = None) -> dict:
+def update(use_potions: bool | None = None, potion_max: int | None = None,
+           close_emulator_after_auto: bool | None = None) -> dict:
     s = get()
+    if close_emulator_after_auto is not None:
+        s["close_emulator_after_auto"] = bool(close_emulator_after_auto)
     if use_potions is not None:
         s["use_potions"] = bool(use_potions)
     if potion_max is not None:

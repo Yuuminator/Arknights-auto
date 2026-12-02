@@ -390,6 +390,27 @@ class Runner:
                     self._say(f"Follow-up after '{job.label}' failed: {e}", "ERROR")
             self._emit({"type": "job_done", "job": job.public()})
             self._changed()
+            self._maybe_close_emulator(job)
+
+    def _maybe_close_emulator(self, job: Job) -> None:
+        """[ADD-ON] After an automatic job (auto-farm, base auto-rotate), close MuMu entirely -
+        but only once nothing else is queued (a retry or the next job still needs it)."""
+        if job.source != "auto" or self._stop_requested:
+            return
+        try:
+            from server import settings
+            if not settings.get()["close_emulator_after_auto"]:
+                return
+        except Exception:
+            return
+        with self._lock:
+            if self.current or self.queue:
+                return
+        try:
+            get_emulator().shutdown(log=lambda s: self._say(s))
+            self._say("Closed MuMu (automatic run finished).")
+        except Exception as e:      # not supported / already off
+            self._say(f"Couldn't close MuMu ({e}).", "WARN")
 
     def _other_maa_running(self) -> bool:
         out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq maa.exe", "/NH"],

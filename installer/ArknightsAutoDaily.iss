@@ -1,0 +1,95 @@
+; One-click installer for Arknights Auto Daily (Inno Setup).
+; Don't compile this by hand: run .\build-installer.ps1, which stages the files and passes
+; AppVersion / Stage / OutDir.
+;
+; What it does on the other PC:
+;   1. Copies the app (code + the desktop exe, no personal settings) into the folder you pick.
+;   2. Runs setup.ps1, which downloads MAA, Python and game data INTO that folder (~2 GB).
+;   3. Start menu (+ optional Desktop) shortcut, and an uninstaller in Add/Remove Programs.
+
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+#ifndef Stage
+  #error Run build-installer.ps1 instead of compiling this file directly.
+#endif
+#ifndef OutDir
+  #define OutDir "..\dist"
+#endif
+
+#define AppName "Arknights Auto Daily"
+#define AppExe "Arknights Auto Daily.exe"
+
+[Setup]
+AppId={{51397D52-C42F-466F-B7CB-AD90A6E8A1EF}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+DefaultDirName={localappdata}\{#AppName}
+DisableProgramGroupPage=yes
+; installs for the current user only: no admin prompt, and the app can write to its own folder
+PrivilegesRequired=lowest
+OutputDir={#OutDir}
+OutputBaseFilename=Arknights-Auto-Daily-Setup-{#AppVersion}
+SetupIconFile=..\app\src-tauri\icons\icon.ico
+UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayName={#AppName}
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+; MAA + Python + game data are downloaded into the install folder during setup
+ExtraDiskSpaceRequired=2147483648
+CloseApplications=yes
+
+[Messages]
+SelectDirBrowseLabel=Setup downloads MAA, Python and game data into this folder (about 2 GB). Pick a drive with enough free space. To continue, click Next.
+
+[Tasks]
+Name: desktopicon; Description: "Put a shortcut on the Desktop"
+
+[Files]
+Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+
+[Icons]
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#AppExe}"; Description: "Open {#AppName} now"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
+
+[UninstallRun]
+; close the app, the panel server and MAA, and remove the app's scheduled tasks
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall-cleanup.ps1"""; Flags: runhidden waituntilterminated; RunOnceId: "Cleanup"
+
+[UninstallDelete]
+; everything setup.ps1 downloaded or the app created (settings, logs, caches)
+Type: filesandordirs; Name: "{app}\tools"
+Type: filesandordirs; Name: "{app}\.venv"
+Type: filesandordirs; Name: "{app}\data"
+Type: filesandordirs; Name: "{app}\logs"
+Type: filesandordirs; Name: "{app}\config"
+Type: filesandordirs; Name: "{app}\server"
+Type: filesandordirs; Name: "{app}\addons"
+Type: dirifempty; Name: "{app}"
+
+[Code]
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+  Ok: Boolean;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    WizardForm.StatusLabel.Caption :=
+      'Downloading MAA, Python and game data (about 700 MB). A window shows the progress - this can take 5-15 minutes.';
+    Ok := Exec('powershell.exe',
+      '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\setup.ps1') + '" -Shortcuts no -NoStart -PauseOnError',
+      ExpandConstant('{app}'), SW_SHOWNORMAL, ewWaitUntilTerminated, Code);
+    if (not Ok) or (Code <> 0) then
+      SuppressibleMsgBox('Setup couldn''t finish downloading everything (check your internet connection).' + #13#10#13#10 +
+        'To try again later, open this folder and double-click Install.bat:' + #13#10 + ExpandConstant('{app}'),
+        mbError, MB_OK, IDOK);
+  end;
+end;

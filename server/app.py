@@ -301,6 +301,7 @@ async def setup_fix_resolution(request: Request):
 class SettingsBody(BaseModel):
     use_potions: bool | None = None
     potion_max: int | None = None
+    close_emulator_after_auto: bool | None = None
 
 
 @app.get("/api/settings")
@@ -310,7 +311,10 @@ def get_settings():
 
 @app.post("/api/settings")
 def set_settings(body: SettingsBody):
-    s = settings.update(body.use_potions, body.potion_max)
+    s = settings.update(body.use_potions, body.potion_max, body.close_emulator_after_auto)
+    if body.close_emulator_after_auto is not None:
+        runner._say("Close MuMu after automatic runs: " + ("on" if s["close_emulator_after_auto"] else "off") + ".")
+        return s
     runner._say("Sanity Potions: " + (f"on, up to {s['potion_max']} per farming job"
                                       if s["use_potions"] else "off") + ". Originite Prime: never.")
     return s

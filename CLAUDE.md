@@ -31,6 +31,7 @@ A desktop app that runs Arknights **Global/EN** dailies through **MAA (maa-cli)*
 - **UI:** Svelte 5 + Vite in `app/src`. `npm run build` (in `app/`) writes it to `server/web/`, which is committed. **Rebuild after every UI edit.**
 - **Desktop shell:** Tauri 2 in `app/src-tauri`, built with `npx tauri build --no-bundle`. The exe is copied to the root as `Arknights Auto Daily.exe`, which is committed so users need no Node or Rust.
 - **`VERSION`:** drives the in-app Update button. Bump it for a release.
+- **Setup file for friends:** `.\build-installer.ps1` → `dist\Arknights-Auto-Daily-Setup-<VERSION>.exe` (Inno Setup, portable in `tools\innosetup`; script in `installer/`). It packs only files git doesn't ignore, then runs `setup.ps1` on the other PC.
 - **Tests:** `pytest`, in `tests/`. Run them after changes. Windows calls (sleep, scheduled tasks) are faked in tests.
 - **Not in git:** `tools/`, `.venv/`, `data/`, `logs/` and `config/*.toml`. `setup.ps1` downloads the tools on a fresh clone.
 

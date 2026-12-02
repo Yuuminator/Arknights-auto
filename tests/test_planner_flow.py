@@ -149,8 +149,8 @@ def test_potions_off_by_default(client):
 
 
 def test_potions_on_applies_to_panel_voice_and_plan(client):
-    assert client.post("/api/settings", json={"use_potions": True, "potion_max": 3}).json() == \
-        {"use_potions": True, "potion_max": 3}
+    r = client.post("/api/settings", json={"use_potions": True, "potion_max": 3}).json()
+    assert (r["use_potions"], r["potion_max"]) == (True, 3)
     client.post("/api/run", json={"kind": "farm", "stage": "1-7"})
     client.post("/api/command", json={"text": "farm CE-6 twice", "source": "voice"})
     client.post("/api/planner/plan", json=TEXAS)
