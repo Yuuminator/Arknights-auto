@@ -1,7 +1,7 @@
 // Shared app state + the live WebSocket. Views read `app` directly (Svelte 5 runes).
 import { api, LoginRequired } from "./api.js";
 
-const WALLS = Array.from({ length: 7 }, (_, i) => `/wallpapers/wall-${i + 1}.webp`);
+const BUILT_IN = Array.from({ length: 7 }, (_, i) => `/wallpapers/wall-${i + 1}.webp`);
 const ls = {
   get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
@@ -32,7 +32,9 @@ export const app = $state({
   version: null,
   update: null,
   sleepUntil: 0,          // "going to sleep" countdown end (ms), 0 = none
+  myWalls: ls.get("ak.myWalls", []),   // official wallpapers downloaded on this PC (server/wallpapers.py)
 });
+const walls = () => [...BUILT_IN, ...app.myWalls.map((w) => w.url)];
 
 // ------------------------------------------------------------------ toasts
 let toastId = 0;
@@ -57,11 +59,21 @@ export function cycleTheme() {
   setTheme(dark ? "light" : "dark");
 }
 export function pickWallpaper(next = false) {
+  const WALLS = walls();
   const last = ls.get("ak.lastWall", -1);
   let i = Math.floor(Math.random() * WALLS.length);
   if (WALLS.length > 1 && (i === last || (next && WALLS[i] === app.wall))) i = (i + 1 + Math.floor(Math.random() * (WALLS.length - 1))) % WALLS.length;
   ls.set("ak.lastWall", i);
   app.wall = WALLS[i];
+}
+export function setWallpaper(url) { app.wall = url; app.wallOn = true; saveLooks(); }
+export function setMyWalls(list) {
+  app.myWalls = list || [];
+  ls.set("ak.myWalls", $state.snapshot(app.myWalls));
+  if (app.wall.startsWith("/mywallpapers/") && !app.myWalls.some((w) => w.url === app.wall)) pickWallpaper(true);
+}
+export async function refreshMyWalls() {
+  try { setMyWalls((await api("/api/wallpapers")).wallpapers); } catch { /* offline */ }
 }
 export function saveLooks() {
   ls.set("ak.wallOn", app.wallOn);
@@ -125,6 +137,7 @@ export async function boot() {
   refreshStatus().catch(() => {});
   refreshSanity();
   refreshProgress();
+  refreshMyWalls();
   app.ready = true;
   connectWs();
   setInterval(refreshEmulator, 15000);

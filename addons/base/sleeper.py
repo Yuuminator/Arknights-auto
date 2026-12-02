@@ -173,21 +173,24 @@ class Sleeper:
             self.counting, self.cancelled = True, False
         try:
             need = max(1, int(plan.get("sleep_idle_minutes") or 10)) * 60
+            force = bool(plan.get("force"))   # setting: sleep again even if someone used the PC
             idle = idle_seconds()
-            if self._untouched_since_wake(idle):
-                idle = need               # nobody touched it since we woke it
+            if force or self._untouched_since_wake(idle):
+                idle = need               # nobody touched it since we woke it (or it doesn't matter)
             if idle < need:
                 say(f"Sleep: someone used the PC {int(idle // 60)} min ago, so it stays on.")
                 return
             if busy():
                 say("Sleep: a job is still running or queued, so the PC stays on.")
                 return
-            say(f"Going to sleep in {COUNTDOWN} s (no one is using the PC). Move the mouse or press Cancel to stop.")
+            say(f"Going to sleep in {COUNTDOWN} s. Press Cancel in the app to stop."
+                if force else f"Going to sleep in {COUNTDOWN} s (no one is using the PC). Move the mouse or press Cancel to stop.")
             emit({"type": "sleep_countdown", "seconds": COUNTDOWN})
             start = time.time()
             while time.time() - start < COUNTDOWN:
                 time.sleep(1)
-                if self.cancelled or idle_seconds() < time.time() - start + 1 or busy():
+                touched = not force and idle_seconds() < time.time() - start + 1
+                if self.cancelled or touched or busy():
                     say("Sleep cancelled - the PC stays on.")
                     emit({"type": "sleep_cancelled"})
                     return

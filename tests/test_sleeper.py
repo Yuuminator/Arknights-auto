@@ -128,3 +128,12 @@ def test_real_use_after_the_wake_still_keeps_it_on(fake, monkeypatch):
     monkeypatch.setattr(sl, "idle_seconds", lambda: 4 * 60)  # you moved the mouse 4 min ago
     said, _ = run(s, PLAN, 0)
     assert fake["sleep"] == 0 and "stays on" in said[0]
+
+
+def test_always_sleep_setting_ignores_people_but_not_jobs(fake, monkeypatch):
+    monkeypatch.setattr(sl, "idle_seconds", lambda: 5)          # someone is using the PC right now
+    forced = {**PLAN, "force": True}
+    said, _ = run(sl.Sleeper(), forced, 5)
+    assert fake["sleep"] == 1 and "Cancel" in said[0]
+    said, _ = run(sl.Sleeper(), forced, 5, busy=True)
+    assert fake["sleep"] == 1 and "job" in said[0]              # still never with a job running

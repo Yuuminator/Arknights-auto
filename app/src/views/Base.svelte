@@ -10,6 +10,7 @@
   let ops = $state([]);
   let effects = $state([]);
   let problems = $state([]);
+  let formReady = $state(false);      // the game's formations were made from this plan
   let pickShift = $state(0);
   let touched = false;
   let msg = $state("");
@@ -35,7 +36,7 @@
     try {
       const r = await call(() => api("/api/base/plan"));
       if (!r) return;
-      plan = r.plan; types = r.room_types; problems = r.problems; sleepInfo = r.sleep;
+      plan = r.plan; types = r.room_types; problems = r.problems; sleepInfo = r.sleep; formReady = !!r.formations_ready;
       if (!touched) pickShift = nextIdx();
       refreshOrder();
       if (!ops.length) {
@@ -56,7 +57,7 @@
         const res = await fetch("/api/base/plan", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: $state.snapshot(plan) }) });
         const r = await res.json();
         if (!res.ok) throw new Error(r.detail || "save failed");
-        plan = r.plan; problems = r.problems;
+        plan = r.plan; problems = r.problems; formReady = !!r.formations_ready;
         refreshOrder();
         msg = "Saved.";
       } catch (e) { msg = `Not saved: ${e.message}`; }
@@ -119,6 +120,10 @@
   const setDrones = (v) => post("/api/base/drones", { room: v || null }, (r) => { plan = r.plan; refreshOrder(); });
   const setSleep = (on, mins) => post("/api/base/sleep", { sleep_between: on, idle_minutes: mins ?? plan.sleep_idle_minutes },
     (r) => { plan = r.plan; sleepInfo = r.sleep; toast(r.message); });
+  async function createForm() {
+    if (!confirm("Create formations in the game?\n\nFor each work room (CC, reception, factories, trading posts, power plants) whose formations don't match this plan yet, this DELETES the room's saved formations and makes Formation 1, 2, 3 from the plan. MAA picks the operators. The first time that's every room (about 25 min); after that only rooms you changed.\n\nWho is in the rooms right now doesn't change.")) return;
+    await post("/api/base/formations/create", {}, (r) => toast(`Creating ${r.formations} formations in ${r.rooms.length} rooms. Follow it in the log on Home.`));
+  }
   const checkForm = () => post("/api/base/formations/check", { shift: pickShift }, (r) => toast(`Checking formations for shift ${plan.shifts[r.shift]} (look only). See the log on Home.`));
 
   // ---------------------------------------------------------------- grid edits
@@ -364,7 +369,13 @@
       <span class="label">How shifts run</span>
       <label class="switch" title="When an automatic run finishes (auto-farm or a base shift) and nothing else is queued, close MuMu entirely. Not after jobs you start yourself."><input type="checkbox" checked={app.settings.close_emulator_after_auto !== false} onchange={(e) => saveSettings({ close_emulator_after_auto: e.currentTarget.checked })} /> Close MuMu afterwards</label>
       <label class="switch" title="Tap the game's Rest Ops button to fill the dorms instead of placing operators one by one"><input type="checkbox" checked={plan.rest_ops !== false} onchange={(e) => setRest(e.currentTarget.checked)} /> Rest Ops for dorms</label>
-      <label class="switch" title="Switch work rooms with your saved in-game formations (shift 1 = Formation 1 …): one tap per room"><input type="checkbox" checked={!!plan.formations} onchange={(e) => setForm(e.currentTarget.checked)} /> In-game formations</label>
+      <button class="btn sm" onclick={createForm} title="Makes the game's formations from this plan: deletes each work room's saved formations, then MAA picks Formation 1, 2, 3. Run it once, and again after you change who works where.">
+        <Icon name="base" size={13} /> Create formations</button>
+      <label class="switch" class:off={!plan.formations && !formReady}
+             title={!plan.formations && !formReady ? "Press Create formations first" : "Switch work rooms with the game's saved formations (shift 1 = Formation 1 …): one tap per room"}>
+        <input type="checkbox" checked={!!plan.formations} disabled={!plan.formations && !formReady}
+               onchange={(e) => setForm(e.currentTarget.checked)} /> In-game formations</label>
+      {#if plan.formations && !formReady}<span class="status-chip warn" title="The plan changed since the formations were made, or they were never made here"><Icon name="alert" size={12} /> Formations may not match the plan: press Create formations</span>{/if}
       {#if plan.formations}<button class="btn sm" onclick={checkForm} title="Opens the formation screen and reports what it would tap. Swaps nothing.">Check (look only)</button>{/if}
       <label class="row" title="Each shift MAA uses all drones on this room. Shard factories are restocked first.">Drones
         <select value={plan.drones_room || ""} onchange={(e) => setDrones(e.currentTarget.value)} aria-label="Room to use drones on">
@@ -658,6 +669,7 @@
     border: 1px solid var(--line); }
   .status-chip.warn { background: color-mix(in srgb, var(--meter-warn) 16%, transparent); border-color: color-mix(in srgb, var(--meter-warn) 35%, transparent); }
   .status-chip.warn :global(svg) { color: var(--meter-warn); }
+  .switch.off { opacity: .5; }
   .groups { display: flex; flex-wrap: wrap; gap: 10px 28px; }
   .group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-left: 12px; border-left: 2px solid var(--line); }
   .group .label { flex-basis: 100%; }

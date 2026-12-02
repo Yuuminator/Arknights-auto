@@ -22,7 +22,7 @@ from addons.emulator.mumu import EmulatorError
 from addons.planner.api import router as planner_router
 from addons.planner.api import replan, saved
 from addons.planner.inventory import info as inventory_info
-from server import auth, autofarm, settings
+from server import auth, autofarm, settings, wallpapers
 from server.commands import parse, parse_many
 from server.maa import events
 from server.maa import tasks as task_builders
@@ -302,6 +302,7 @@ class SettingsBody(BaseModel):
     use_potions: bool | None = None
     potion_max: int | None = None
     close_emulator_after_auto: bool | None = None
+    always_sleep_after_wake: bool | None = None
 
 
 @app.get("/api/settings")
@@ -311,7 +312,13 @@ def get_settings():
 
 @app.post("/api/settings")
 def set_settings(body: SettingsBody):
-    s = settings.update(body.use_potions, body.potion_max, body.close_emulator_after_auto)
+    s = settings.update(body.use_potions, body.potion_max, body.close_emulator_after_auto,
+                        body.always_sleep_after_wake)
+    if body.always_sleep_after_wake is not None:
+        runner._say("If the app woke the PC, it goes back to sleep after its job: "
+                    + ("always, even if someone used it." if s["always_sleep_after_wake"]
+                       else "only if nobody used it.") )
+        return s
     if body.close_emulator_after_auto is not None:
         runner._say("Close MuMu after automatic runs: " + ("on" if s["close_emulator_after_auto"] else "off") + ".")
         return s
@@ -611,6 +618,48 @@ def shutdown(request: Request):
     runner._say("Control panel stopped from Settings.")
     updater.restart_soon(0.8, 0)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------- official wallpapers
+class WallpaperBody(BaseModel):
+    id: int
+    url: str
+    title: str = ""
+    author: str = ""
+
+
+@app.get("/api/wallpapers")
+def my_wallpapers():
+    return {"wallpapers": wallpapers.local()}
+
+
+@app.get("/api/wallpapers/fankit")
+async def fankit_wallpapers(page: int = 1, size: int = 12):
+    try:
+        return await asyncio.to_thread(wallpapers.fankit, page, size)
+    except Exception as e:
+        raise HTTPException(502, f"Couldn't reach the Arknights site ({e}).")
+
+
+@app.post("/api/wallpapers")
+async def download_wallpaper(body: WallpaperBody):
+    try:
+        w = await asyncio.to_thread(wallpapers.download, body.id, body.url, body.title, body.author)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(502, f"Download failed ({e}).")
+    return {"wallpaper": w, "wallpapers": wallpapers.local()}
+
+
+@app.delete("/api/wallpapers/{item_id}")
+def delete_wallpaper(item_id: int):
+    wallpapers.remove(item_id)
+    return {"wallpapers": wallpapers.local()}
+
+
+wallpapers.DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/mywallpapers", StaticFiles(directory=wallpapers.DIR), name="mywallpapers")
 
 
 # ---------------------------------------------------------------------------- page

@@ -412,23 +412,10 @@
       </div>
     </section>
 
-    <section class="card">
-      <div class="card-head"><h2>Recent</h2></div>
-      <ul class="hist">
-        {#each app.jobs.history.slice(0, 6) as j}
-          <li>
-            <span class="grow">{j.label}{j.runs ? ` · ${j.runs} runs` : ""}
-              {#if j.message && j.message !== "Finished"}<small class="muted">{j.message}</small>{/if}</span>
-            <span class="state {j.state}">{j.state}<small class="muted">{j.ended ? hhmm(j.ended) : ""}</small></span>
-          </li>
-        {:else}
-          <li class="muted">No jobs yet.</li>
-        {/each}
-      </ul>
-    </section>
   </div>
 
-  <!-- ============================== COMMAND -->
+  <!-- ============================== COMMAND + RECENT -->
+  <div class="col side">
   <section class="card cmd">
     <div class="card-head"><h2>Command</h2><span class="badge addon">ADD-ON</span></div>
     <form class="row" onsubmit={runCmd}>
@@ -450,6 +437,22 @@
       </div>
     {/if}
   </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Recent</h2></div>
+      <ul class="hist">
+        {#each app.jobs.history.slice(0, 6) as j}
+          <li>
+            <span class="grow">{j.label}{j.runs ? ` · ${j.runs} runs` : ""}
+              {#if j.message && j.message !== "Finished"}<small class="muted">{j.message}</small>{/if}</span>
+            <span class="state {j.state}">{j.state}<small class="muted">{j.ended ? hhmm(j.ended) : ""}</small></span>
+          </li>
+        {:else}
+          <li class="muted">No jobs yet.</li>
+        {/each}
+      </ul>
+    </section>
+  </div>
 
   <!-- ============================== LOG -->
   <section class="card log-card">
@@ -489,7 +492,7 @@
     .cell:nth-child(3) { border-left: 0; } }
   @media (max-width: 560px) { .today-strip { grid-template-columns: 1fr; } .cell + .cell { border-left: 0; border-top: 1px solid var(--line); padding-top: 10px; } }
   .col { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
-  @media (max-width: 1180px) { .home { grid-template-columns: minmax(320px, 1.2fr) 1fr; } .cmd { grid-column: 1 / -1; } }
+  @media (max-width: 1180px) { .home { grid-template-columns: minmax(320px, 1.2fr) 1fr; } .side { grid-column: 1 / -1; } }
   @media (max-width: 760px) { .home { grid-template-columns: 1fr; } }
 
   .anni-head b { color: var(--text); font-weight: 650; }
@@ -516,7 +519,6 @@
   .cost { margin-left: auto; }
   .sub-row { display: flex; align-items: baseline; gap: 8px; }
   .opts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: var(--glass-2); border: 1px solid var(--line); }
-  .opts .off { opacity: .45; }
   .opts input[type=number] { width: 60px; min-height: 28px; padding: 2px 6px; }
   .also { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
   .af-time { min-height: 30px; padding: 2px 8px; font-weight: 650; }

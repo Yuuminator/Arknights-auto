@@ -1,5 +1,6 @@
 <script>
-  import { app, setTheme, pickWallpaper, saveLooks, checkUpdate, toast, savedPref } from "../lib/state.svelte.js";
+  import { app, setTheme, pickWallpaper, saveLooks, checkUpdate, toast, savedPref, saveSettings,
+           setWallpaper, setMyWalls } from "../lib/state.svelte.js";
   import { api } from "../lib/api.js";
   import Icon from "../lib/Icon.svelte";
 
@@ -40,6 +41,34 @@
     if (!confirm("Stop the background server?\n\nMAA jobs and base auto-rotate stop until you open the app again.")) return;
     try { await api("/api/shutdown", {}); toast("Server stopped. You can close this window."); } catch (e) { toast(e.message, "bad"); }
   }
+  // official wallpapers (Arknights fan kit): browse, download to this PC, use
+  let kitOpen = $state(false);
+  let kit = $state(null);
+  let kitPage = $state(1);
+  let kitErr = $state("");
+  let busyId = $state(0);
+  const KIT_SIZE = 12;
+  async function loadKit(p = kitPage) {
+    kitErr = "";
+    try { kit = await api(`/api/wallpapers/fankit?page=${p}&size=${KIT_SIZE}`); kitPage = p; }
+    catch (e) { kitErr = e.message; }
+  }
+  const have = (id) => app.myWalls.some((w) => w.id === id);
+  async function getWall(r) {
+    busyId = r.id;
+    try {
+      const res = await api("/api/wallpapers", { id: r.id, url: r.full, title: r.title, author: r.author });
+      setMyWalls(res.wallpapers);
+      setWallpaper(res.wallpaper.url);
+      toast(`Downloaded "${r.title}"${res.wallpaper.tall ? " (it's a tall picture, so the sides get cropped)" : ""}.`, "good");
+    } catch (e) { toast(e.message, "bad", 8000); }
+    busyId = 0;
+  }
+  async function dropWall(w) {
+    try { setMyWalls((await api(`/api/wallpapers/${w.id}`, undefined, "DELETE")).wallpapers); }
+    catch (e) { toast(e.message, "bad"); }
+  }
+
   function showSetup() { savedPref.set("ak.setupHidden", false); location.hash = ""; location.reload(); }
 </script>
 
@@ -61,6 +90,46 @@
         {#if app.wall}<img class="thumb" src={app.wall} alt="Current wallpaper" />{/if}
       </div>
     {/if}
+    <div class="kit">
+      <div class="row wrap">
+        <span class="sub">Official wallpapers</span>
+        <span class="muted small">{app.myWalls.length ? `${app.myWalls.length} on this PC, mixed in with the built-in ones` : "From the Arknights fan kit"}</span>
+        <span class="grow"></span>
+        <button class="btn sm" onclick={() => { kitOpen = !kitOpen; if (kitOpen && !kit) loadKit(1); }}>{kitOpen ? "Hide" : "Browse"}</button>
+      </div>
+      {#if app.myWalls.length}
+        <div class="mine">
+          {#each app.myWalls as w (w.id)}
+            <figure class:on={app.wall === w.url}>
+              <button class="pic" onclick={() => setWallpaper(w.url)} title="Use this one"><img src={w.url} alt={w.title} loading="lazy" /></button>
+              <figcaption><span title={w.title}>{w.title}</span><button class="x" onclick={() => dropWall(w)} title="Remove from this PC" aria-label="Remove">×</button></figcaption>
+            </figure>
+          {/each}
+        </div>
+      {/if}
+      {#if kitOpen}
+        <p class="muted small">Official art from <a href="https://arknights.global/fankit" target="_blank" rel="noreferrer">arknights.global/fankit</a>.
+          Downloads go straight from Yostar to this PC (data\wallpapers) and are never shared or uploaded - the fan kit's terms only allow personal use.</p>
+        {#if kitErr}<p class="small bad">{kitErr}</p>{/if}
+        {#if kit}
+          <div class="grid">
+            {#each kit.rows as r (r.id)}
+              <div class="item">
+                <img src={r.small} alt={r.title} loading="lazy" />
+                <div class="cap"><b title={r.title}>{r.title}</b><span class="muted">{r.author}</span></div>
+                <button class="btn sm" disabled={busyId === r.id} onclick={() => (have(r.id) ? setWallpaper(app.myWalls.find((w) => w.id === r.id).url) : getWall(r))}>
+                  {busyId === r.id ? "Downloading…" : have(r.id) ? "Use" : "Download"}</button>
+              </div>
+            {/each}
+          </div>
+          <div class="row">
+            <button class="btn sm" disabled={kitPage <= 1} onclick={() => loadKit(kitPage - 1)}>‹ Newer</button>
+            <span class="muted small">Page {kitPage} of {Math.ceil(kit.count / KIT_SIZE)}</span>
+            <button class="btn sm" disabled={kitPage >= Math.ceil(kit.count / KIT_SIZE)} onclick={() => loadKit(kitPage + 1)}>Older ›</button>
+          </div>
+        {/if}
+      {/if}
+    </div>
   </section>
 
   <section class="card">
@@ -102,6 +171,16 @@
     </section>
 
     <section class="card">
+      <div class="card-head"><h2>Sleep after a wake-up</h2><span class="badge addon">ADD-ON</span></div>
+      <label class="switch"><input type="checkbox" checked={!!app.settings.always_sleep_after_wake}
+        onchange={(e) => saveSettings({ always_sleep_after_wake: e.currentTarget.checked })} /> Always go back to sleep</label>
+      <p class="muted small">When the app woke the PC (for a base shift or auto-farm), it puts the PC back to sleep once its jobs are done,
+        <b>even if someone used the mouse or keyboard</b>. Off: it only sleeps again if nobody touched the PC.
+        A 60-second countdown with a Cancel button still comes first, and it never sleeps while a job is running.
+        If the PC was already on, it's never put to sleep.</p>
+    </section>
+
+    <section class="card">
       <div class="card-head"><h2>Background server</h2></div>
       <p class="muted small">The app runs a small local server that drives MAA, keeps base auto-rotate going and serves the phone page.
         Closing the window leaves it running, so overnight shifts still happen.</p>
@@ -129,6 +208,21 @@
 </div>
 
 <style>
+  .kit { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .kit .sub { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .grid .item, .mine figure { margin: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .grid img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: var(--glass-2); }
+  .grid .cap { display: flex; flex-direction: column; font-size: 12px; min-width: 0; }
+  .grid .cap b, .grid .cap span, .mine figcaption span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mine { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+  .mine .pic { padding: 0; border: 2px solid transparent; border-radius: 8px; background: none; cursor: pointer; }
+  .mine figure.on .pic { border-color: var(--accent); }
+  .mine img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; }
+  .mine figcaption { display: flex; align-items: center; gap: 4px; font-size: 11.5px; }
+  .mine figcaption span { flex: 1; }
+  .mine .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; }
+  .mine .x:hover { color: var(--bad); }
   .settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--gap); align-items: start; }
   .about { grid-column: 1 / -1; }
   .seg { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--glass-2); border: 1px solid var(--line); align-self: flex-start; }

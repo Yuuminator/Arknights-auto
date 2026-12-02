@@ -30,7 +30,7 @@ def get_plan():
     p = bp.load()
     return {"plan": p, "problems": bp.problems(p), "room_types": {
         t: {"label": v[2], "max_slots": v[3], "products": bp.PRODUCTS.get(t)} for t, v in bp.ROOM_TYPES.items()},
-        "sleep": _sleep_info(p)}
+        "sleep": _sleep_info(p), "formations_ready": bp.formations_ready(p)}
 
 
 def _sleep_info(p: dict) -> dict:
@@ -49,7 +49,7 @@ def put_plan(body: PlanBody, source: str = "panel"):
     if source != "panel" and _runner:
         # changed from outside this page (e.g. filled in for you): open Base tabs reload
         _runner._emit({"type": "base"})
-    return {"plan": p, "problems": bp.problems(p)}
+    return {"plan": p, "problems": bp.problems(p), "formations_ready": bp.formations_ready(p)}
 
 
 @router.post("/reset")
@@ -216,10 +216,44 @@ class FormationsBody(BaseModel):
 @router.post("/formations")
 def set_formations(body: FormationsBody):
     p = bp.load()
+    if body.formations and not p["formations"] and not bp.formations_ready(p):
+        raise HTTPException(400, "Press \"Create formations\" first, so the game has a formation for each shift.")
     p["formations"] = body.formations
     p = bp.save(p)
     bp.export_maa(p)
     return {"plan": p, "problems": bp.problems(p)}
+
+
+class CreateBody(BaseModel):
+    rooms: list[str] | None = None   # room ids; None = every room that switches by formation
+
+
+@router.post("/formations/create")
+def create_formations(body: CreateBody):
+    """One-time setup: fill the game's formations (presets) from this plan. Per room it deletes
+    the old formations, then MAA picks each shift's operators into Formation 1, 2, 3. Doesn't
+    change who is in the rooms right now."""
+    from . import formation_maker as fmk
+    p = bp.load()
+    todo = fmk.missing(p) or fmk.rooms_to_make(p)   # rooms not made yet (or all again)
+    if body.rooms:
+        todo = fmk.rooms_to_make(p)
+        todo = [t for t in todo if t["room"]["id"] in body.rooms]
+    if not todo:
+        raise HTTPException(400, "Nothing to make: put operators in the rooms first.")
+    n = sum(1 for t in todo for s in t["shifts"] if s)
+    job = _runner.submit("formations", label=f"Create formations ({len(todo)} room{'s' if len(todo) > 1 else ''})",
+                         task_list=[fm_tidy(), start_up(),
+                                    {"name": "Back to the base", "type": "Custom",
+                                     "params": {"task_names": ["InfrastBegin"]}},
+                                    fmk.step(p, {t["room"]["id"] for t in todo})],
+                         timeout=15 * 60 + n * 3 * 60)
+    return {"job": job.public(), "rooms": [t["room"]["label"] for t in todo], "formations": n}
+
+
+def fm_tidy() -> dict:
+    from .formations import tidy_step
+    return tidy_step()
 
 
 @router.post("/formations/check")
@@ -301,7 +335,12 @@ def sleep_after(enabled: bool, idle_minutes: int) -> None:
     if _runner is None:
         return
     _sync_wake(bp.load())
-    SLEEPER.after_shift({"sleep_between": enabled, "sleep_idle_minutes": idle_minutes}, _busy,
+    try:
+        from server import settings
+        force = settings.get()["always_sleep_after_wake"]
+    except Exception:
+        force = False
+    SLEEPER.after_shift({"sleep_between": enabled, "sleep_idle_minutes": idle_minutes, "force": force}, _busy,
                         lambda text, level="INFO": _runner._say(text, level), _runner._emit)
 
 

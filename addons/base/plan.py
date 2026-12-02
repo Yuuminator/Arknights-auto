@@ -140,6 +140,8 @@ def normalize(plan: dict) -> dict:
                   "last_switch": st.get("last_switch"), "last_attempt": st.get("last_attempt")}
     p["auto"] = bool(p.get("auto"))
     p["formations"] = bool(p.get("formations"))
+    fm = p.get("formations_made")                    # room id -> what its formations were made from
+    p["formations_made"] = fm if isinstance(fm, dict) else {}
     p["sleep_between"] = bool(p.get("sleep_between"))
     try:
         p["sleep_idle_minutes"] = max(1, min(120, int(p.get("sleep_idle_minutes") or 10)))
@@ -350,6 +352,23 @@ def order_steps(plan: dict, shift: int) -> list[dict]:
                       "title": "Tap Rest Ops: the game fills free dorm beds with tired operators",
                       "ops": [], "secs": 15})
     return steps
+
+
+def mark_room_made(room_id: str, sig: str | None) -> None:
+    """Remember that "Create formations" filled this room's formations (from `sig`).
+    sig=None: forget it (its formations were deleted)."""
+    p = load()
+    if sig is None:
+        p["formations_made"].pop(room_id, None)
+    else:
+        p["formations_made"][room_id] = sig
+    save(p)
+
+
+def formations_ready(plan: dict) -> bool:
+    """Every formation room's formations were made from the plan as it is now."""
+    from .formation_maker import missing, rooms_to_make
+    return bool(rooms_to_make(plan)) and not missing(plan)
 
 
 def formations(plan: dict) -> bool:
