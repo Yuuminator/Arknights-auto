@@ -131,6 +131,9 @@ def normalize(plan: dict) -> dict:
     for f in p["fiammetta"]:
         f["order"] = "post" if f.get("order") == "post" else "pre"
     p["interval_hours"] = max(1, int(p.get("interval_hours") or 12))
+    # how long each shift stays before the next one (hours); default = the old fixed interval
+    hrs = list(p.get("shift_hours") or [])
+    p["shift_hours"] = [_hours(hrs[s] if s < len(hrs) else None, p["interval_hours"]) for s in range(n)]
     st = p.get("state") or {}
     cur = st.get("current")
     p["state"] = {"current": cur if isinstance(cur, int) and 0 <= cur < n else None,
@@ -487,6 +490,21 @@ def mark_attempt() -> None:
     p = load()
     p["state"]["last_attempt"] = time.time()
     save(p)
+
+
+def _hours(v, default: int) -> int:
+    try:
+        return max(1, min(72, int(v)))
+    except (TypeError, ValueError):
+        return default
+
+
+def shift_length(plan: dict, shift: int | None) -> int:
+    """Hours shift `shift` stays before the next one (None = nothing applied yet)."""
+    hrs = plan.get("shift_hours") or []
+    if shift is None or not 0 <= shift < len(hrs):
+        return int(plan.get("interval_hours") or 12)
+    return hrs[shift]
 
 
 def next_shift(plan: dict) -> int:

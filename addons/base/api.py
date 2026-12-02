@@ -186,7 +186,7 @@ def mark_done(body: MarkBody):
         p["auto"] = True
         p = bp.save(p)
     nxt = (body.shift + 1) % len(p["shifts"])
-    when = time.strftime("%a %H:%M", time.localtime(p["state"]["last_switch"] + p["interval_hours"] * 3600))
+    when = time.strftime("%a %H:%M", time.localtime(p["state"]["last_switch"] + bp.shift_length(p, body.shift) * 3600))
     msg = (f"Marked shift {p['shifts'][body.shift]} as done. "
            + (f"Auto-rotate will do shift {p['shifts'][nxt]} around {when}." if p["auto"]
               else f"Next is shift {p['shifts'][nxt]} (auto-rotate is off)."))
@@ -291,16 +291,24 @@ def _busy() -> bool:
 
 
 def _maybe_sleep() -> None:
+    p = bp.load()
+    sleep_after(p["sleep_between"], p["sleep_idle_minutes"])
+
+
+def sleep_after(enabled: bool, idle_minutes: int) -> None:
+    """After an automatic job (base shift, auto-farm): move the wake-up to the next thing due,
+    then go back to sleep if `enabled` - only if the app woke the PC and nobody is using it."""
     if _runner is None:
         return
-    p = bp.load()
-    _sync_wake(p)
-    SLEEPER.after_shift(p, _busy, lambda text, level="INFO": _runner._say(text, level), _runner._emit)
+    _sync_wake(bp.load())
+    SLEEPER.after_shift({"sleep_between": enabled, "sleep_idle_minutes": idle_minutes}, _busy,
+                        lambda text, level="INFO": _runner._say(text, level), _runner._emit)
 
 
 def _next_wake(p: dict) -> float | None:
-    """The earliest thing to wake the PC for: the next base shift or another wake source."""
-    times = [_next_due(p)]
+    """The earliest thing to wake the PC for: the next base shift (if "Sleep between shifts"
+    is on) or another wake source (each returns None unless it wants a wake-up)."""
+    times = [_next_due(p) if p["sleep_between"] else None]
     for fn in wake_sources:
         try:
             times.append(fn())
@@ -311,14 +319,15 @@ def _next_wake(p: dict) -> float | None:
 
 
 def _sync_wake(p: dict) -> None:
-    SLEEPER.ensure(_next_wake(p), bool(p["sleep_between"]))
+    w = _next_wake(p)
+    SLEEPER.ensure(w, w is not None)
 
 
 def _next_due(p: dict) -> float | None:
     if not p["auto"]:
         return None
     last = max(p["state"]["last_switch"] or 0, p["state"].get("last_attempt") or 0)
-    return (last + p["interval_hours"] * 3600) if last else time.time()
+    return (last + bp.shift_length(p, p["state"]["current"]) * 3600) if last else time.time()
 
 
 class AutoBody(BaseModel):
@@ -330,14 +339,14 @@ def set_auto(body: AutoBody):
     p = bp.load()
     p["auto"] = body.auto
     p = bp.save(p)
-    _runner._say("Base auto-rotation " + (f"on: next shift every {p['interval_hours']} h "
-                                           "while the panel is running." if body.auto else "off."))
+    _runner._say("Base auto-rotation " + ("on: each shift runs for its set length while the panel is running."
+                                           if body.auto else "off."))
     return {"plan": p}
 
 
 def is_due(p: dict, now: float) -> bool:
     last = max(p["state"]["last_switch"] or 0, p["state"].get("last_attempt") or 0)
-    return not last or now - last >= p["interval_hours"] * 3600
+    return not last or now - last >= bp.shift_length(p, p["state"]["current"]) * 3600
 
 
 def pause_auto(reason: str) -> None:

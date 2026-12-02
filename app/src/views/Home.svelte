@@ -88,7 +88,8 @@
     const cur = st.current == null ? null : p.shifts[st.current];
     const nextIdx = st.current == null ? 0 : (st.current + 1) % p.shifts.length;
     const last = Math.max(st.last_switch || 0, st.last_attempt || 0);
-    const due = last ? Math.max(last + p.interval_hours * 3600, nowTick / 1000) : nowTick / 1000;
+    const len = st.current == null ? 0 : (p.shift_hours?.[st.current] ?? p.interval_hours);
+    const due = last ? Math.max(last + len * 3600, nowTick / 1000) : nowTick / 1000;
     return { cur, next: p.shifts[nextIdx], due, auto: !!p.auto };
   });
 
@@ -382,6 +383,19 @@
           <label class="toggle" title="At the end: daily + weekly mission rewards and mail"><input type="checkbox" checked={af.award} onchange={(e) => saveAf({ award: e.currentTarget.checked })} /> Daily & weekly rewards</label>
         </div>
         <label class="switch" title="When an automatic run finishes (auto-farm or a base shift) and nothing else is queued, close MuMu entirely. Not after jobs you start yourself."><input type="checkbox" checked={app.settings.close_emulator_after_auto !== false} onchange={(e) => saveSettings({ close_emulator_after_auto: e.currentTarget.checked })} /> Close MuMu afterwards</label>
+        <div class="af-row">
+          <label class="switch" title="Windows wakes the PC for the run. Afterwards it goes back to sleep - only if the app woke it and nobody has used the mouse/keyboard for a while. Never while you're on the PC.">
+            <input type="checkbox" checked={af.sleep} onchange={(e) => saveAf({ sleep: e.currentTarget.checked })} /> Sleep until then (wakes the PC)</label>
+          {#if af.sleep}
+            <label class="row small" title="Only go back to sleep if nobody touched the mouse or keyboard for this long">after
+              <input type="number" min="1" max="120" value={af.sleep_idle_minutes} class="af-min"
+                     onchange={(e) => saveAf({ sleep_idle_minutes: parseInt(e.currentTarget.value, 10) || 10 })} /> min idle</label>
+          {/if}
+        </div>
+        {#if af.sleep && af.wake_timers === false}
+          <p class="note warn small">Windows has <b>wake timers turned off</b>, so it can't wake the PC. Turn on Control Panel → Power Options →
+            Change plan settings → Advanced → Sleep → <b>Allow wake timers: Enable</b>.</p>
+        {/if}
         {#if afMsg}<p class="small bad">{afMsg}</p>{/if}
         <p class="muted small">{af.enabled
           ? `Next: ${afNext}. Farms ${af.stage} until sanity runs out${app.settings.use_potions ? ` (up to ${app.settings.potion_max} potions)` : ""}. If the PC is off then, it runs when the app starts later that day.`
@@ -507,6 +521,7 @@
   .also { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
   .af-time { min-height: 30px; padding: 2px 8px; font-weight: 650; }
   .af-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .af-min { width: 54px; min-height: 28px; padding: 2px 6px; }
   .af-stage { width: 110px; min-height: 30px; padding: 2px 8px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
   .bad { color: var(--bad); }
   .also .mini { width: 46px; min-height: 26px; padding: 1px 5px; }

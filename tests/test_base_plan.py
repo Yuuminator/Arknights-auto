@@ -205,3 +205,35 @@ def test_voice_next_shift_queues(client):
     r = client.post("/api/command", json={"text": "hey jarvis next shift", "source": "voice"}).json()
     assert r["ok"] and r["reply"] == "Changing the base to shift 0."
     assert client.queued[0]["source"] == "voice"
+
+
+def test_each_shift_has_its_own_length():
+    p = bp.normalize({**bp.default_plan(), "shifts": ["0", "17", "22"], "shift_hours": [17, 5]})
+    assert p["shift_hours"] == [17, 5, 12]                      # missing -> the old fixed interval
+    assert bp.shift_length(p, 0) == 17 and bp.shift_length(p, 1) == 5 and bp.shift_length(p, None) == 12
+    t = 1_000_000.0
+    p["auto"] = True
+    p["state"] = {"current": 0, "last_switch": t, "last_attempt": t}
+    assert not base_api.is_due(p, t + 16 * 3600) and base_api.is_due(p, t + 17 * 3600)
+    assert base_api._next_due(p) == t + 17 * 3600
+    p["state"] = {"current": 1, "last_switch": t, "last_attempt": t}
+    assert base_api.is_due(p, t + 5 * 3600) and base_api._next_due(p) == t + 5 * 3600
+
+
+def test_old_plans_keep_their_interval():
+    p = bp.normalize({**bp.default_plan(), "interval_hours": 8})
+    p.pop("shift_hours", None)
+    assert bp.normalize(p)["shift_hours"] == [8] * len(p["shifts"])
+
+
+def test_wake_up_only_for_things_that_want_it(monkeypatch):
+    p = bp.normalize({**bp.default_plan(), "auto": True})
+    p["state"] = {"current": 0, "last_switch": 1000.0, "last_attempt": 1000.0}
+    monkeypatch.setattr(base_api, "wake_sources", [])
+    assert base_api._next_wake(p) is None                       # base sleep off: no wake-up
+    monkeypatch.setattr(base_api, "wake_sources", [lambda: 500.0])
+    assert base_api._next_wake(p) == 500.0                      # auto-farm wants one
+    p["sleep_between"] = True
+    assert base_api._next_wake(p) == 500.0                      # the earlier of the two
+    monkeypatch.setattr(base_api, "wake_sources", [lambda: None])
+    assert base_api._next_wake(p) == 1000.0 + 12 * 3600

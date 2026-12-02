@@ -65,3 +65,21 @@ def test_queued_job_farms_until_out_then_store_and_rewards(monkeypatch):
     fight = seen["task_list"][1]["params"]
     assert fight["stage"] == "1-7" and "times" not in fight and fight["stone"] == 0
     assert seen["source"] == "auto" and seen["label"].startswith("Auto-farm")
+
+
+def test_wake_only_when_sleep_is_on():
+    s = autofarm.update({"enabled": True, "stage": "1-7", "time": "18:00"}, now=at(8))
+    assert autofarm.wake_at(s) is None
+    s = autofarm.update({"sleep": True, "sleep_idle_minutes": 500})
+    assert s["sleep_idle_minutes"] == 120 and autofarm.wake_at(s) == autofarm.next_run(s)
+
+
+def test_after_the_run_it_sleeps_with_its_own_setting(monkeypatch):
+    from server import app as app_mod
+    seen, slept = {}, []
+    monkeypatch.setattr(app_mod.runner, "submit", lambda *a, **k: seen.update(k) or type(
+        "J", (), {"public": lambda self: {}})())
+    monkeypatch.setattr(app_mod.base_api, "sleep_after", lambda on, mins: slept.append((on, mins)))
+    app_mod.queue_autofarm({"stage": "1-7", "mall": False, "award": True, "sleep": True, "sleep_idle_minutes": 7})
+    seen["on_done"](None)
+    assert slept == [(True, 7)]

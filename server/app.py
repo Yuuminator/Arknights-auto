@@ -327,6 +327,8 @@ class AutoFarmBody(BaseModel):
     stage: str | None = None
     mall: bool | None = None
     award: bool | None = None
+    sleep: bool | None = None
+    sleep_idle_minutes: int | None = None
 
 
 def queue_autofarm(s: dict) -> dict:
@@ -336,12 +338,12 @@ def queue_autofarm(s: dict) -> dict:
     extras = [k for k in ("mall", "award") if s.get(k)]
     label, tasks = task_builders.farm_with_extras(s["stage"], None, settings.potions_for_job(), extras)
     job = runner.submit("farm", source="auto", label=f"Auto-farm: {label}", task_list=tasks,
-                        on_done=lambda j: base_api._maybe_sleep())
+                        on_done=lambda j: base_api.sleep_after(s.get("sleep", False),
+                                                                s.get("sleep_idle_minutes", 10)))
     return job.public()
 
 
-autofarm_wake = lambda: autofarm.next_run(autofarm.get())   # noqa: E731
-base_api.wake_sources.append(autofarm_wake)
+base_api.wake_sources.append(autofarm.wake_at)
 
 
 @app.get("/api/autofarm")
@@ -356,6 +358,9 @@ def set_autofarm(body: AutoFarmBody):
     except ValueError as e:
         raise HTTPException(400, str(e))
     pub = autofarm.public(s)
+    if body.sleep is not None:
+        runner._say("Auto-farm: " + ("Windows wakes the PC for it, and it goes back to sleep afterwards "
+                                     "if nobody is using it." if s["sleep"] else "no sleep / wake-up."))
     if body.enabled is not None or body.time is not None:
         if s["enabled"]:
             when = time.strftime("%a %H:%M", time.localtime(pub["next_run"]))

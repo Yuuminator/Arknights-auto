@@ -161,7 +161,7 @@ class Sleeper:
         if not plan.get("sleep_between"):
             return
         if not self.woke_by_us():
-            say("Sleep between shifts: you were already using the PC, so it stays on.")
+            say("Sleep: you were already using the PC, so it stays on.")
             return
         threading.Thread(target=self._countdown, args=(plan, busy, say, emit), daemon=True,
                          name="sleep-countdown").start()
@@ -177,10 +177,10 @@ class Sleeper:
             if self._untouched_since_wake(idle):
                 idle = need               # nobody touched it since we woke it
             if idle < need:
-                say(f"Sleep between shifts: someone used the PC {int(idle // 60)} min ago, so it stays on.")
+                say(f"Sleep: someone used the PC {int(idle // 60)} min ago, so it stays on.")
                 return
             if busy():
-                say("Sleep between shifts: a job is still running or queued, so the PC stays on.")
+                say("Sleep: a job is still running or queued, so the PC stays on.")
                 return
             say(f"Going to sleep in {COUNTDOWN} s (no one is using the PC). Move the mouse or press Cancel to stop.")
             emit({"type": "sleep_countdown", "seconds": COUNTDOWN})
@@ -192,7 +192,7 @@ class Sleeper:
                     emit({"type": "sleep_cancelled"})
                     return
             emit({"type": "sleep_now"})
-            say("Going to sleep now. Windows wakes the PC for the next shift.")
+            say("Going to sleep now. Windows wakes the PC for the next automatic run.")
             time.sleep(2)
             self.resumed_at = self.woke_for = None
             sleep_now()

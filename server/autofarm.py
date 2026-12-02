@@ -5,7 +5,8 @@
 - If the PC was off or asleep at that time, it runs as soon as the app is up later that day.
 - Turning it on (or changing the time) after today's time has passed starts tomorrow, so
   saving the setting never kicks off a surprise run.
-- With "Sleep between shifts" on (Base tab), Windows also wakes the PC for it.
+- "Sleep until then" (its own switch): Windows wakes the PC for it, and afterwards the PC goes
+  back to sleep if the app woke it and nobody is using it (same rules as the base shifts).
 """
 from __future__ import annotations
 
@@ -24,6 +25,8 @@ DEFAULTS = {
     "stage": "",
     "mall": True,             # credit store & friends after farming
     "award": True,            # daily + weekly rewards at the end
+    "sleep": False,           # Windows wakes the PC for it; afterwards it sleeps again if unused
+    "sleep_idle_minutes": 10, # ...and nobody touched it for this long
     "last_run": "",           # YYYY-MM-DD of the last day it ran (or was skipped on purpose)
 }
 
@@ -59,12 +62,14 @@ def update(changes: dict, now: datetime | None = None) -> dict:
     now = now or datetime.now()
     s = get()
     before = (s["enabled"], s["time"])
-    for k in ("enabled", "mall", "award"):
+    for k in ("enabled", "mall", "award", "sleep"):
         if changes.get(k) is not None:
             s[k] = bool(changes[k])
     if changes.get("time") is not None:
         h, m = _parse_time(changes["time"])
         s["time"] = f"{h:02d}:{m:02d}"
+    if changes.get("sleep_idle_minutes") is not None:
+        s["sleep_idle_minutes"] = max(1, min(120, int(changes["sleep_idle_minutes"])))
     if changes.get("stage") is not None:
         s["stage"] = str(changes["stage"]).strip().upper()
     if s["enabled"] and not s["stage"]:
@@ -99,9 +104,19 @@ def mark_ran(now: datetime | None = None) -> dict:
     return _write(s)
 
 
+def wake_at(s: dict | None = None) -> float | None:
+    """When Windows should wake the PC for auto-farm (None = it doesn't want a wake-up)."""
+    s = s or get()
+    return next_run(s) if s["sleep"] else None
+
+
 def public(s: dict | None = None) -> dict:
     s = s or get()
-    return {**s, "next_run": next_run(s)}
+    out = {**s, "next_run": next_run(s)}
+    if s["enabled"] and s["sleep"]:
+        from addons.base.sleeper import wake_timers_allowed
+        out["wake_timers"] = wake_timers_allowed()
+    return out
 
 
 def start_loop(queue: Callable[[dict], None], say: Callable[..., None]) -> None:

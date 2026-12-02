@@ -76,12 +76,15 @@
     }, 200);
   }
 
+  // hours a shift stays before the next one
+  const lenOf = (s) => plan.shift_hours?.[s] ?? plan.interval_hours;
+
   // summary of where the rotation stands (shown as figures at the top)
   const status = $derived.by(() => {
     if (!plan) return null;
     const st = plan.state;
     const last = Math.max(st.last_switch || 0, st.last_attempt || 0) * 1000;
-    const next = new Date(Math.max(last + plan.interval_hours * 3600e3, Date.now()));
+    const next = new Date(Math.max(last + (st.current == null ? 0 : lenOf(st.current)) * 3600e3, Date.now()));
     return {
       now: st.current == null ? null : plan.shifts[st.current],
       since: st.last_switch ? dayTime(new Date(st.last_switch * 1000)) : "",
@@ -106,7 +109,7 @@
   const run = (shift) => post("/api/base/run", { shift }, (r) => toast(`Queued: base shift ${r.label}`));
   async function markDone() {
     const s = pickShift;
-    const at = dayTime(new Date(Date.now() + plan.interval_hours * 3600e3));
+    const at = dayTime(new Date(Date.now() + lenOf(s) * 3600e3));
     if (!confirm(`Mark shift ${plan.shifts[s]} as done now?\n\nUse this when you've set this shift in the game yourself.\nAuto-rotate turns on and does shift ${plan.shifts[(s + 1) % plan.shifts.length]} around ${at}.`)) return;
     await post("/api/base/mark", { shift: s, auto: true }, (r) => { plan = r.plan; touched = false; pickShift = nextIdx(); msg = r.message; refreshOrder(); });
   }
@@ -284,16 +287,23 @@
     save();
   }
   function setShiftCount(v) {
-    const n = Math.max(1, Math.min(12, +v || 1)), step = plan.interval_hours;
-    plan.shifts = Array.from({ length: n }, (_, i) => plan.shifts[i] ?? String(i * step));
+    const n = Math.max(1, Math.min(12, +v || 1));
+    plan.shift_hours = Array.from({ length: n }, (_, i) => plan.shift_hours?.[i] ?? plan.interval_hours);
+    plan.shifts = Array.from({ length: n }, (_, i) => plan.shifts[i] ?? "");
+    relabel();
     for (const r of plan.rooms) plan.cells[r.id] = plan.shifts.map((_, s) => plan.cells[r.id][s] ?? Array(r.slots).fill(null));
     plan.fiammetta = plan.shifts.map((_, s) => plan.fiammetta[s] ?? { target: null, order: "pre" });
     save();
   }
-  function setHours(v) {
-    const h = Math.max(1, Math.min(72, +v || 12));
-    plan.interval_hours = h;
-    plan.shifts = plan.shifts.map((_, i) => String(i * h));
+  // shift names are their start hour: 0, then each one's length added up (0 / 17 / 22 ...)
+  function relabel() {
+    let t = 0;
+    plan.shifts = plan.shifts.map((_, i) => { const lbl = String(t); t += lenOf(i); return lbl; });
+  }
+  function setLength(i, v) {
+    const h = Math.max(1, Math.min(72, +v || plan.interval_hours));
+    plan.shift_hours = plan.shifts.map((_, s) => (s === i ? h : lenOf(s)));
+    relabel();
     save();
   }
   async function resetPlan() {
@@ -345,7 +355,10 @@
     <div class="groups">
     <div class="group">
       <span class="label">Schedule</span>
-      <label class="switch"><input type="checkbox" checked={plan.auto} onchange={(e) => setAuto(e.currentTarget.checked)} /> Auto-rotate every {plan.interval_hours} h</label>
+      <label class="switch"><input type="checkbox" checked={plan.auto} onchange={(e) => setAuto(e.currentTarget.checked)} /> Auto-rotate</label>
+      <button class="btn sm ghost" title="Change how long each shift lasts"
+              onclick={() => { roomsEl.showModal(); roomsEl.querySelector(".lengths")?.scrollIntoView({ block: "center" }); }}>
+        Shifts: {plan.shift_hours?.map((h) => h + " h").join(" / ")}</button>
       <label class="switch" title="Windows wakes the PC for each shift; afterwards it goes back to sleep - only if the app woke it and nobody has used the mouse/keyboard for a while. Never while you're on the PC.">
         <input type="checkbox" checked={!!plan.sleep_between} onchange={(e) => setSleep(e.currentTarget.checked)} /> Sleep between shifts</label>
       {#if plan.sleep_between}
@@ -622,8 +635,17 @@
       <button class="btn" onclick={addRoom}>Add room</button>
       <span class="grow"></span>
       <label class="row small">Shifts <input type="number" min="1" max="12" value={plan.shifts.length} onchange={(e) => setShiftCount(e.currentTarget.value)} style="width:56px" /></label>
-      <label class="row small">every <input type="number" min="1" max="72" value={plan.interval_hours} onchange={(e) => setHours(e.currentTarget.value)} style="width:56px" /> h</label>
       <button class="btn danger" onclick={resetPlan}>Reset</button>
+    </div>
+    <div class="lengths">
+      <span class="label">How long each shift lasts</span>
+      <div class="row wrap">
+        {#each plan.shifts as s, i}
+          <label class="row small">Shift {s}
+            <input type="number" min="1" max="72" value={lenOf(i)} onchange={(e) => setLength(i, e.currentTarget.value)} style="width:56px" /> h</label>
+        {/each}
+      </div>
+      <p class="muted small">Auto-rotate switches to the next shift when the current one's time is up. One full cycle: {plan.shifts.reduce((a, _, i) => a + lenOf(i), 0)} h.</p>
     </div>
   {/if}
 </dialog>
@@ -636,6 +658,8 @@
   .fig { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
   .fig .label, .group .label { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
   .fig b { font-size: 18px; font-weight: 650; }
+  .lengths { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .lengths .label { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
   .msg { align-self: flex-end; }
   .status-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 650;
     border: 1px solid var(--line); }
