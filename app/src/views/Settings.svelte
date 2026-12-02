@@ -1,6 +1,6 @@
 <script>
   import { app, setTheme, pickWallpaper, saveLooks, checkUpdate, toast, savedPref, saveSettings,
-           setWallpaper, setMyWalls } from "../lib/state.svelte.js";
+           setWallpaper, setMyWalls, askConfirm } from "../lib/state.svelte.js";
   import { api } from "../lib/api.js";
   import Icon from "../lib/Icon.svelte";
 
@@ -23,7 +23,9 @@
     catch (e) { toast(e.message, "bad"); }
   }
   async function update() {
-    if (!confirm("Download and install the new version now?\n\nYour settings, base plan and data are kept. The app restarts itself.")) return;
+    if (!await askConfirm({ title: `Install version ${app.update?.latest || "update"}?`, icon: "download", ok: "Update now",
+      text: ["The new version is downloaded and installed now. The app restarts itself when it's done.",
+             "Your settings, base plan, wallpapers and other data are kept."] })) return;
     updating = true;
     try {
       const r = await api("/api/update/apply", {});
@@ -38,7 +40,8 @@
     updating = false;
   }
   async function stopServer() {
-    if (!confirm("Stop the background server?\n\nMAA jobs and base auto-rotate stop until you open the app again.")) return;
+    if (!await askConfirm({ title: "Stop the background server?", icon: "power", danger: true, ok: "Stop server",
+      text: "MAA jobs, base auto-rotate and auto-farm stop until you open the app again." })) return;
     try { await api("/api/shutdown", {}); toast("Server stopped. You can close this window."); } catch (e) { toast(e.message, "bad"); }
   }
   // official wallpapers (Arknights fan kit): browse, download to this PC, use

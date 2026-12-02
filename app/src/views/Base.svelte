@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { app, toast, call, saveSettings } from "../lib/state.svelte.js";
+  import { app, toast, call, saveSettings, askConfirm } from "../lib/state.svelte.js";
   import { api, avatar, dayTime } from "../lib/api.js";
   import { skillHover } from "../lib/skillhover.js";
   import Icon from "../lib/Icon.svelte";
@@ -110,7 +110,9 @@
   async function markDone() {
     const s = pickShift;
     const at = dayTime(new Date(Date.now() + lenOf(s) * 3600e3));
-    if (!confirm(`Mark shift ${plan.shifts[s]} as done now?\n\nUse this when you've set this shift in the game yourself.\nAuto-rotate turns on and does shift ${plan.shifts[(s + 1) % plan.shifts.length]} around ${at}.`)) return;
+    if (!await askConfirm({ title: `Mark shift ${plan.shifts[s]} as done?`, icon: "check", ok: "Mark as done",
+      text: ["Use this when you've set this shift in the game yourself.",
+             `Auto-rotate turns on and does shift ${plan.shifts[(s + 1) % plan.shifts.length]} around ${at}.`] })) return;
     await post("/api/base/mark", { shift: s, auto: true }, (r) => { plan = r.plan; touched = false; pickShift = nextIdx(); msg = r.message; refreshOrder(); });
   }
   const setAuto = (v) => post("/api/base/auto", { auto: v }, (r) => { plan = r.plan; });
@@ -274,8 +276,9 @@
     [plan.rooms[i], plan.rooms[j]] = [plan.rooms[j], plan.rooms[i]];
     save();
   }
-  function delRoom(i) {
-    if (!confirm(`Remove ${plan.rooms[i].label} and its operators from every shift?`)) return;
+  async function delRoom(i) {
+    if (!await askConfirm({ title: `Remove ${plan.rooms[i].label}?`, danger: true, ok: "Remove",
+      text: "The room and its operators are taken out of every shift in the plan. Nothing changes in the game." })) return;
     delete plan.cells[plan.rooms[i].id];
     plan.rooms.splice(i, 1);
     save();
@@ -300,7 +303,8 @@
     save();
   }
   async function resetPlan() {
-    if (!confirm("Reset the rooms and empty every shift?")) return;
+    if (!await askConfirm({ title: "Reset the base plan?", danger: true, ok: "Reset",
+      text: "The rooms go back to the default list and every shift is emptied. Nothing changes in the game." })) return;
     const r = await post("/api/base/reset", {});
     if (r) { plan = r.plan; problems = []; refreshOrder(); }
   }

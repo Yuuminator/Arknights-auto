@@ -32,6 +32,7 @@ export const app = $state({
   version: null,
   update: null,
   sleepUntil: 0,          // "going to sleep" countdown end (ms), 0 = none
+  confirm: null,          // the open confirmation window (lib/ConfirmDialog.svelte), or null
   myWalls: ls.get("ak.myWalls", []),   // official wallpapers downloaded on this PC (server/wallpapers.py)
 });
 const walls = () => [...BUILT_IN, ...app.myWalls.map((w) => w.url)];
@@ -42,6 +43,23 @@ export function toast(text, kind = "info", ms = 5000) {
   const id = ++toastId;
   app.toasts.push({ id, text, kind });
   setTimeout(() => { app.toasts = app.toasts.filter((t) => t.id !== id); }, ms);
+}
+
+// ------------------------------------------------------------------ confirmation window
+// const ok = await askConfirm({ title, text: "..." | ["para", ...], ok: "Update", danger, icon })
+let confirmDone = null;
+export function askConfirm(opts) {
+  if (confirmDone) confirmDone(false);           // only one at a time
+  return new Promise((resolve) => {
+    confirmDone = resolve;
+    app.confirm = { ...opts };
+  });
+}
+export function answerConfirm(yes) {
+  const done = confirmDone;
+  confirmDone = null;
+  app.confirm = null;
+  done?.(!!yes);
 }
 
 // ------------------------------------------------------------------ theme + wallpaper

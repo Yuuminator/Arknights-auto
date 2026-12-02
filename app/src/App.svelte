@@ -3,6 +3,7 @@
   import { app, boot, applyTheme, pickWallpaper, cycleTheme, stopAll } from "./lib/state.svelte.js";
   import { api } from "./lib/api.js";
   import Icon from "./lib/Icon.svelte";
+  import ConfirmDialog from "./lib/ConfirmDialog.svelte";
   import Home from "./views/Home.svelte";
   import Recruit from "./views/Recruit.svelte";
   import Base from "./views/Base.svelte";
@@ -156,6 +157,8 @@
     <button class="btn sm" onclick={cancelSleep}>Cancel</button>
   </div>
 {/if}
+
+<ConfirmDialog />
 
 <div class="toasts" aria-live="polite">
   {#each app.toasts as t (t.id)}
