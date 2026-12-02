@@ -72,6 +72,18 @@ Type: filesandordirs; Name: "{app}\logs"
 Type: filesandordirs; Name: "{app}\config"
 Type: filesandordirs; Name: "{app}\server"
 Type: filesandordirs; Name: "{app}\addons"
+; files the in-app Update button adds (it unpacks the whole repository over the folder)
+Type: filesandordirs; Name: "{app}\app"
+Type: filesandordirs; Name: "{app}\tests"
+Type: filesandordirs; Name: "{app}\installer"
+Type: filesandordirs; Name: "{app}\docs"
+Type: files; Name: "{app}\UPDATE_REPO"
+Type: files; Name: "{app}\CLAUDE.md"
+Type: files; Name: "{app}\pytest.ini"
+Type: files; Name: "{app}\.gitignore"
+Type: files; Name: "{app}\.gitattributes"
+Type: files; Name: "{app}\build-installer.ps1"
+Type: files; Name: "{app}\*.old"
 Type: dirifempty; Name: "{app}"
 
 [Code]

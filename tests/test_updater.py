@@ -87,3 +87,11 @@ def test_zip_with_bad_paths_is_refused(root, monkeypatch):
     with pytest.raises(RuntimeError):
         updater.apply()
     assert not (root.parent / "evil.txt").exists()
+
+
+def test_setup_file_install_knows_the_repo(root):
+    # installed with the setup file: no git clone, no Settings entry, but UPDATE_REPO in the folder
+    (root / "UPDATE_REPO").write_text("Yuuminator/Arknights-auto")
+    assert updater.repo() == "Yuuminator/Arknights-auto"
+    updater.set_repo("someone/fork")            # a repo set in Settings still wins
+    assert updater.repo() == "someone/fork"

@@ -71,7 +71,14 @@ def repo() -> str | None:
             return r
     except (OSError, ValueError):
         pass
-    return _git_remote()
+    r = _git_remote()
+    if r:
+        return r
+    try:     # put in the folder by the setup file (build-installer.ps1)
+        r = (ROOT / "UPDATE_REPO").read_text(encoding="utf-8").strip()
+        return r if REPO_RE.match(r) else None
+    except OSError:
+        return None
 
 
 def set_repo(r: str) -> None:

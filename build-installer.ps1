@@ -28,6 +28,12 @@ foreach ($f in $files) {
     $n++
 }
 Copy-Item (Join-Path $Root 'installer\uninstall-cleanup.ps1') $stage
+# where the app's Update button looks: this repo's GitHub remote
+$url = git remote get-url origin
+if ($url -match 'github\.com[:/]+([^/]+/[^/]+?)(\.git)?/?$') {
+    Set-Content (Join-Path $stage 'UPDATE_REPO') $Matches[1] -NoNewline -Encoding ascii
+    Write-Host "Updates from: $($Matches[1])"
+} else { Write-Warning "No GitHub remote - the Update button won't know where to look." }
 
 # never ship personal files, even if something above went wrong
 $bad = Get-ChildItem $stage -Recurse -File | Where-Object {
