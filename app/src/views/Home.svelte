@@ -441,7 +441,7 @@
     <section class="card">
       <div class="card-head"><h2>Recent</h2></div>
       <ul class="hist">
-        {#each app.jobs.history.slice(0, 6) as j}
+        {#each app.jobs.history.slice(0, 15) as j}
           <li>
             <span class="grow">{j.label}{j.runs ? ` · ${j.runs} runs` : ""}
               {#if j.message && j.message !== "Finished"}<small class="muted">{j.message}</small>{/if}</span>
