@@ -289,21 +289,14 @@
   function setShiftCount(v) {
     const n = Math.max(1, Math.min(12, +v || 1));
     plan.shift_hours = Array.from({ length: n }, (_, i) => plan.shift_hours?.[i] ?? plan.interval_hours);
-    plan.shifts = Array.from({ length: n }, (_, i) => plan.shifts[i] ?? "");
-    relabel();
+    plan.shifts = Array.from({ length: n }, (_, i) => String(i + 1));
     for (const r of plan.rooms) plan.cells[r.id] = plan.shifts.map((_, s) => plan.cells[r.id][s] ?? Array(r.slots).fill(null));
     plan.fiammetta = plan.shifts.map((_, s) => plan.fiammetta[s] ?? { target: null, order: "pre" });
     save();
   }
-  // shift names are their start hour: 0, then each one's length added up (0 / 17 / 22 ...)
-  function relabel() {
-    let t = 0;
-    plan.shifts = plan.shifts.map((_, i) => { const lbl = String(t); t += lenOf(i); return lbl; });
-  }
   function setLength(i, v) {
     const h = Math.max(1, Math.min(72, +v || plan.interval_hours));
     plan.shift_hours = plan.shifts.map((_, s) => (s === i ? h : lenOf(s)));
-    relabel();
     save();
   }
   async function resetPlan() {

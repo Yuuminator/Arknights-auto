@@ -74,7 +74,7 @@ def default_plan() -> dict:
     return {
         "version": 1,
         "rooms": rooms,
-        "shifts": [str(h) for h in range(0, 12 * n, 12)],
+        "shifts": [str(i + 1) for i in range(n)],
         "interval_hours": 12,
         "cells": {r["id"]: [[None] * r["slots"] for _ in range(n)] for r in rooms},
         "fiammetta": [{"target": None, "order": "pre"} for _ in range(n)],
@@ -104,7 +104,7 @@ def normalize(plan: dict) -> dict:
     """Fix up shapes after edits: every room has one row per shift with `slots` cells."""
     p = copy.deepcopy(plan)
     n = max(1, len(p.get("shifts") or []))
-    p["shifts"] = (p.get("shifts") or ["0"])[:n]
+    p["shifts"] = [str(i + 1) for i in range(n)]        # shifts are simply 1, 2, 3 ... (= Formation 1, 2, 3)
     rooms = []
     for r in p.get("rooms", []):
         if r.get("type") not in ROOM_TYPES:

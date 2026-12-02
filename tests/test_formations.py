@@ -27,7 +27,7 @@ def test_actions_map_shift_to_formation_and_skip_unchanged_rooms():
     p["state"]["current"] = 0
     acts = {a["room"]: a for a in fm.actions(p, 1)}
     assert [a["type"] for a in fm.actions(p, 1)][:2] == ["control", "meeting"]   # dialog order
-    assert acts["cc"]["formation"] is None and "same people as shift 0" in acts["cc"]["why"]
+    assert acts["cc"]["formation"] is None and "same people as shift 1" in acts["cc"]["why"]
     assert acts["rr"]["formation"] == 2
     assert acts["fac1"]["formation"] == 2
     assert acts["fac2"]["formation"] is None and "empty" in acts["fac2"]["why"]
@@ -40,7 +40,7 @@ def test_actions_map_shift_to_formation_and_skip_unchanged_rooms():
 def test_shift_tasks_with_formations():
     p = plan3()
     tasks = bp.shift_tasks(p, 1)
-    assert [t["name"] for t in tasks] == ["Base shift 12", "Back to the base", "Formations", "Rest Ops"]
+    assert [t["name"] for t in tasks] == ["Base shift 2", "Back to the base", "Formations", "Rest Ops"]
     assert tasks[2]["type"] == "AddOn" and callable(tasks[2]["run"])
     # MAA only does rooms without formations (here the Office) - never CC/RR/factories
     assert tasks[0]["params"]["facility"] == ["Office"]
@@ -219,7 +219,7 @@ def test_drones_go_to_the_picked_factory_and_shards_restock(tmp_path, monkeypatc
     assert all(r == {"skip": True} for r in doc["plans"][1]["rooms"]["manufacture"])
     # restock is its own first pass (its own plan entry: all skip, no Fiammetta, no drones)
     names = [t["name"] for t in bp.shift_tasks(p, 1)]
-    assert names[:2] == ["Restock Shard factories", "Base shift 12"]
+    assert names[:2] == ["Restock Shard factories", "Base shift 2"]
     r = bp.shift_tasks(p, 1)[0]["params"]
     assert r["replenish"] is True and r["facility"] == ["Mfg"] and r["plan_index"] == 4
     extra = doc["plans"][4]

@@ -45,7 +45,7 @@ def filled_plan():
 
 def test_default_matches_sheet_rooms():
     p = bp.default_plan()
-    assert p["shifts"] == ["0", "12", "24", "36", "48", "60"]
+    assert p["shifts"] == ["1", "2", "3", "4", "5", "6"]
     labels = [r["label"] for r in p["rooms"]]
     assert labels[:6] == ["CC", "RR", "WS", "HR", "TR", "DORM"]
     assert labels.count("FAC EXP") == 2 and labels.count("FAC GOLD") == 3 and labels.count("TP") == 2
@@ -84,12 +84,12 @@ def test_rest_ops_skips_dorms_and_adds_the_tap(tmp_plan):
     assert doc["plans"][0]["rooms"]["dormitory"] == [{"skip": True}]
     assert doc["plans"][0]["Fiammetta"]["enable"] is True       # the swap still happens
     names = [t["name"] for t in bp.shift_tasks(p, 0)]
-    assert names == ["Base shift 0", "Back to the base", "Rest Ops"]
+    assert names == ["Base shift 1", "Back to the base", "Rest Ops"]
     assert bp.shift_tasks(p, 0)[2]["params"]["task_names"] == ["AkRestOpsBegin"]
     p["rest_ops"] = False
     doc = json.loads(bp.export_maa(p).read_text(encoding="utf-8"))
     assert doc["plans"][0]["rooms"]["dormitory"][0]["operators"] == ["菲亚梅塔"]
-    assert [t["name"] for t in bp.shift_tasks(p, 0)] == ["Base shift 0"]
+    assert [t["name"] for t in bp.shift_tasks(p, 0)] == ["Base shift 1"]
 
 
 def test_order_matches_how_maa_runs_a_shift():
@@ -159,7 +159,7 @@ def test_mark_done_starts_auto_from_next_shift(client):
     r = client.post("/api/base/mark", json={"shift": 0}).json()
     p = bp.load()
     assert p["state"]["current"] == 0 and p["auto"] is True
-    assert "shift 12" in r["message"]
+    assert "shift 2" in r["message"]
     assert not base_api.is_due(p, p["state"]["last_switch"] + 60)          # nothing right away
     assert base_api.is_due(p, p["state"]["last_switch"] + 12 * 3600 + 1)   # next one after 12 h
     assert bp.next_shift(p) == 1
@@ -203,12 +203,12 @@ def test_voice_base_commands(text, n):
 def test_voice_next_shift_queues(client):
     client.put("/api/base/plan", json={"plan": filled_plan()})
     r = client.post("/api/command", json={"text": "hey jarvis next shift", "source": "voice"}).json()
-    assert r["ok"] and r["reply"] == "Changing the base to shift 0."
+    assert r["ok"] and r["reply"] == "Changing the base to shift 1."
     assert client.queued[0]["source"] == "voice"
 
 
 def test_each_shift_has_its_own_length():
-    p = bp.normalize({**bp.default_plan(), "shifts": ["0", "17", "22"], "shift_hours": [17, 5]})
+    p = bp.normalize({**bp.default_plan(), "shifts": ["1", "2", "3"], "shift_hours": [17, 5]})
     assert p["shift_hours"] == [17, 5, 12]                      # missing -> the old fixed interval
     assert bp.shift_length(p, 0) == 17 and bp.shift_length(p, 1) == 5 and bp.shift_length(p, None) == 12
     t = 1_000_000.0

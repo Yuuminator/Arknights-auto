@@ -10,7 +10,7 @@ A desktop app that runs Arknights **Global/EN** dailies through **MAA (maa-cli)*
 
 ## Rules from the user
 - **Never let MAA rearrange the base.** Don't use MAA's Infrast task in its default mode (mode 0), which swaps in MAA's own picks. Base changes use the user's own plan: custom mode 10000 plus our formation tapper. Ask before enabling any MAA task that changes the account beyond what the user asked for.
-- **Base shifts use in-game formations.** Shifts are 0/12/24; shift i = Formation i+1.
+- **Base shifts use in-game formations.** Shifts are numbered 1, 2, 3 (shift 1 = Formation 1). Each shift has its own length (`shift_hours`).
   - `addons/base/formations.py` goes Overview → Control Center Edit → › through 12 rooms. It taps ⇄ only where the room changes, then confirms the "Confirm the shift?" popup.
   - Office, Workshop, Training Room and Fiammetta stay with MAA. Dorms use Rest Ops.
   - Never tap a blue ⇄ just to "look". Use the look-only check job.
