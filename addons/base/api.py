@@ -15,6 +15,9 @@ from .sleeper import SLEEPER, wake_timers_allowed
 
 router = APIRouter(prefix="/api/base")
 _runner = None          # set by server.app (avoids a circular import)
+# "Create formations" (formation_maker.py) is switched off until it's reliable on every PC.
+# The code stays; set this to True (and bring back the Base tab button) to work on it again.
+FORMATION_MAKER = False
 wake_sources: list = []  # other things the PC should wake for (e.g. auto-farm): fn() -> epoch | None
 
 
@@ -30,7 +33,7 @@ def get_plan():
     p = bp.load()
     return {"plan": p, "problems": bp.problems(p), "room_types": {
         t: {"label": v[2], "max_slots": v[3], "products": bp.PRODUCTS.get(t)} for t, v in bp.ROOM_TYPES.items()},
-        "sleep": _sleep_info(p), "formations_ready": bp.formations_ready(p)}
+        "sleep": _sleep_info(p)}
 
 
 def _sleep_info(p: dict) -> dict:
@@ -49,7 +52,7 @@ def put_plan(body: PlanBody, source: str = "panel"):
     if source != "panel" and _runner:
         # changed from outside this page (e.g. filled in for you): open Base tabs reload
         _runner._emit({"type": "base"})
-    return {"plan": p, "problems": bp.problems(p), "formations_ready": bp.formations_ready(p)}
+    return {"plan": p, "problems": bp.problems(p)}
 
 
 @router.post("/reset")
@@ -216,8 +219,6 @@ class FormationsBody(BaseModel):
 @router.post("/formations")
 def set_formations(body: FormationsBody):
     p = bp.load()
-    if body.formations and not p["formations"] and not bp.formations_ready(p):
-        raise HTTPException(400, "Press \"Create formations\" first, so the game has a formation for each shift.")
     p["formations"] = body.formations
     p = bp.save(p)
     bp.export_maa(p)
@@ -233,6 +234,8 @@ def create_formations(body: CreateBody):
     """One-time setup: fill the game's formations (presets) from this plan. Per room it deletes
     the old formations, then MAA picks each shift's operators into Formation 1, 2, 3. Doesn't
     change who is in the rooms right now."""
+    if not FORMATION_MAKER:
+        raise HTTPException(400, "Create formations is turned off for now. Save the formations in the game by hand.")
     from . import formation_maker as fmk
     p = bp.load()
     todo = fmk.missing(p) or fmk.rooms_to_make(p)   # rooms not made yet (or all again)

@@ -67,7 +67,8 @@ def test_finds_delete_buttons():
     assert len(ys) == 2 and abs(ys[0] - 686) < 6 and abs(ys[1] - 912) < 6
 
 
-def test_switch_needs_formations_made(monkeypatch, tmp_path):
+def test_create_is_switched_off_and_the_switch_is_free(monkeypatch, tmp_path):
+    """Create formations is disabled for now; In-game formations works without it (as before)."""
     monkeypatch.setattr(bp, "FILE", tmp_path / "plan.json")
     monkeypatch.setattr(bp, "MAA_FILE", tmp_path / "rot.json")
     from fastapi.testclient import TestClient
@@ -76,8 +77,6 @@ def test_switch_needs_formations_made(monkeypatch, tmp_path):
     p = _plan3()
     p["formations"] = False
     c.put("/api/base/plan", json={"plan": p})
-    r = c.post("/api/base/formations", json={"formations": True})
-    assert r.status_code == 400 and "Create formations" in r.json()["detail"]
-    for x in fmk.rooms_to_make(bp.load()):
-        bp.mark_room_made(x["room"]["id"], fmk.room_sig(x))
     assert c.post("/api/base/formations", json={"formations": True}).status_code == 200
+    r = c.post("/api/base/formations/create", json={})
+    assert r.status_code == 400 and "turned off" in r.json()["detail"]
