@@ -17,7 +17,10 @@ import subprocess
 import time
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageStat
+try:
+    from PIL import Image, ImageChops, ImageStat
+except ImportError:          # Pillow missing: the Base page still works, only screen-reading steps fail
+    Image = ImageChops = ImageStat = None
 
 SCREENS = Path(__file__).parent / "screens"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)

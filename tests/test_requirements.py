@@ -21,3 +21,20 @@ def test_every_third_party_import_is_a_requirement():
             if PIP_NAME.get(mod, mod).lower() not in reqs:
                 missing.add(f"{mod} ({f.relative_to(ROOT)})")
     assert not missing, f"add to requirements.txt: {sorted(missing)}"
+
+
+def test_nothing_missing_here():
+    from server import updater
+    assert updater.missing_packages() == []
+
+
+def test_a_crash_says_why_and_goes_to_the_log(monkeypatch):
+    from fastapi.testclient import TestClient
+    import server.app as appmod
+    said = []
+    monkeypatch.setattr(appmod.runner, "_say", lambda text, level="INFO", source="ADD-ON": said.append((level, text)))
+    monkeypatch.setattr(appmod.autofarm, "public", lambda: (_ for _ in ()).throw(ImportError("No module named 'PIL'")))
+    c = TestClient(appmod.app, client=("127.0.0.1", 1), raise_server_exceptions=False)
+    r = c.get("/api/autofarm")
+    assert r.status_code == 500 and "No module named 'PIL'" in r.json()["detail"]
+    assert said and said[-1][0] == "ERROR" and "/api/autofarm" in said[-1][1]

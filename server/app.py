@@ -32,6 +32,21 @@ ROOT = Path(__file__).resolve().parents[1]
 UI = Path(__file__).parent / "web"                 # the app page, built from app/ (npm run build)
 
 app = FastAPI(title="Arknights Auto Daily", docs_url=None, redoc_url=None)
+
+
+@app.exception_handler(Exception)
+async def _unhandled(request: Request, exc: Exception):
+    """Any crash in a request: write it to logs/panel.log (with where it happened) and tell the app
+    the real reason instead of a bare "HTTP 500"."""
+    import traceback
+    where = traceback.extract_tb(exc.__traceback__)[-1] if exc.__traceback__ else None
+    at = f" ({Path(where.filename).name}:{where.lineno})" if where else ""
+    msg = f"{type(exc).__name__}: {exc}"
+    try:
+        get_runner()._say(f"Error in {request.method} {request.url.path}: {msg}{at}", "ERROR")
+    except Exception:
+        pass
+    return JSONResponse({"detail": msg}, status_code=500)
 runner = get_runner()
 app.include_router(planner_router)
 app.include_router(base_api.router)
@@ -671,12 +686,22 @@ def index():
 app.mount("/", StaticFiles(directory=UI), name="static")
 
 
+def _port_taken(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as c:
+        c.settimeout(0.5)
+        return c.connect_ex(("127.0.0.1", port)) == 0
+
+
 def main():
     import sys
     import threading
     import uvicorn
     import webbrowser
     s = auth.server_settings()
+    if _port_taken(s["port"]):
+        # another panel already runs: exit 0, which also stops older restart loops (they stop on 0)
+        print(f"A control panel already runs on port {s['port']}.")
+        sys.exit(0)
     print(f"Control panel: http://localhost:{s['port']}  (PC)")
     for ip in _lan_ips():
         print(f"               http://{ip}:{s['port']}  (phone on the same Wi-Fi)")
@@ -685,6 +710,7 @@ def main():
         threading.Timer(1.5, lambda: webbrowser.open(f"http://localhost:{s['port']}")).start()
     from server import updater
     updater.cleanup_old_exes()
+    updater.ensure_packages(lambda text, level="INFO": runner._say(text, level))
     runner._say(f"Control panel started (port {s['port']}, version {updater.current_version()}).")
     autofarm.start_loop(queue_autofarm, runner._say)
     try:

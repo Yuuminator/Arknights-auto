@@ -21,7 +21,10 @@ import subprocess
 import time
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageStat
+try:
+    from PIL import Image, ImageChops, ImageStat
+except ImportError:          # Pillow missing: the Base page still works, only screen-reading steps fail
+    Image = ImageChops = ImageStat = None
 
 from . import plan as bp
 from .formations import (MAX_FORMATIONS, NO_WINDOW, P_CLOSE, P_NEXT, SCREENS, TAPPER_TYPES, Device,

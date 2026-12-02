@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION_FILE = ROOT / "VERSION"
 UPDATE_FILE = ROOT / "data" / "update.json"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-RESTART_CODE = 3
+RESTART_CODE = 75        # "restart me" for start-server.ps1 (not 3: uvicorn uses 3 for "port taken")
 UA = {"User-Agent": "arknights-auto-daily-updater"}
 
 # never overwritten by an update (personal files and downloads)
@@ -165,12 +165,53 @@ def _apply_zip(r: str, branch: str) -> int:
     return n
 
 
-def _refresh_packages() -> None:
+def _refresh_packages() -> str:
+    """Install what requirements.txt lists. Returns "" if fine, else the error."""
     uv = ROOT / "tools" / "uv" / "uv.exe"
     py = ROOT / ".venv" / "Scripts" / "python.exe"
-    if uv.exists() and py.exists():
-        subprocess.run([str(uv), "pip", "install", "--python", str(py), "-r", str(ROOT / "requirements.txt")],
-                       cwd=ROOT, capture_output=True, timeout=600, creationflags=NO_WINDOW)
+    if not (uv.exists() and py.exists()):
+        return "uv or the app's Python is missing - run Install.bat"
+    env = {**os.environ, "UV_CACHE_DIR": str(ROOT / "tools" / "uv-cache"), "UV_NO_MODIFY_PATH": "1"}
+    try:
+        p = subprocess.run([str(uv), "pip", "install", "--python", str(py), "-r", str(ROOT / "requirements.txt")],
+                           cwd=ROOT, capture_output=True, text=True, timeout=600, env=env, creationflags=NO_WINDOW)
+    except Exception as e:
+        return str(e)
+    return "" if p.returncode == 0 else (p.stderr or p.stdout).strip()[-400:]
+
+
+def missing_packages() -> list[str]:
+    """requirements.txt entries that can't be imported (pip name -> import name where they differ)."""
+    import importlib.util
+    names = {"pillow": "PIL"}
+    out = []
+    for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines():
+        pkg = re.split(r"[<>=\[ ;#]", line.strip())[0]
+        if not pkg or line.lstrip().startswith("#"):
+            continue
+        mod = names.get(pkg.lower(), pkg.replace("-", "_"))
+        if importlib.util.find_spec(mod) is None:
+            out.append(pkg)
+    return out
+
+
+def ensure_packages(say) -> None:
+    """At start: install packages an update added but that didn't get installed (in the background)."""
+    miss = missing_packages()
+    if not miss:
+        return
+    say(f"Installing missing packages: {', '.join(miss)}...", "WARN")
+
+    def work():
+        err = _refresh_packages()
+        if err:
+            say(f"Couldn't install {', '.join(miss)}: {err}", "ERROR")
+        elif missing_packages():
+            say(f"Still missing after install: {', '.join(missing_packages())}. Run Install.bat.", "ERROR")
+        else:
+            say("Packages installed. Restarting the panel so they load...")
+            restart_soon(2)
+    threading.Thread(target=work, daemon=True, name="ensure-packages").start()
 
 
 def _unlock_exes() -> list[tuple[Path, Path]]:
@@ -220,8 +261,12 @@ def apply() -> dict:
                     old.rename(exe)
                 except OSError:
                     pass
-    _refresh_packages()
+    err = _refresh_packages()
     restart_soon()
+    if err:
+        return {"updated": True, "version": info["latest"],
+                "message": f"Updated to {info['latest']} ({how}), but installing packages failed: {err}. "
+                           "The panel retries when it starts."}
     return {"updated": True, "version": info["latest"],
             "message": f"Updated to {info['latest']} ({how}). Restarting…"}
 
