@@ -150,6 +150,13 @@
   </div>
 {/if}
 
+{#if app.offline}
+  <div class="sleepbar offline" role="status">
+    <span class="spin" aria-hidden="true"></span>
+    <span><b>Reconnecting to the panel…</b> It's probably restarting (for example after an update). This page catches up by itself.</span>
+  </div>
+{/if}
+
 {#if app.sleepUntil}
   {@const left = Math.max(0, Math.ceil((app.sleepUntil - now) / 1000))}
   <div class="sleepbar" role="alert">
@@ -218,6 +225,11 @@
     padding: 9px 12px 9px 14px; border-radius: 12px; background: var(--solid); border: 1px solid color-mix(in srgb, var(--maa) 55%, var(--line-2));
     box-shadow: 0 14px 34px rgba(0,0,0,.4); font-size: 13px; max-width: calc(100vw - 24px); }
   .sleepbar b { color: var(--accent); }
+  .sleepbar.offline { border-color: color-mix(in srgb, var(--warn) 55%, var(--line-2)); }
+  .sleepbar.offline b { color: var(--text); }
+  .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--warn);
+    animation: spin .8s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 50; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
   .toast { pointer-events: auto; max-width: 420px; padding: 9px 13px; border-radius: 11px; font-size: 13px;
     background: var(--solid); border: 1px solid var(--line-2); box-shadow: var(--shade); animation: slide .2s ease; }

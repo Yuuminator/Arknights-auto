@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { app, toast, call, saveSettings, askConfirm } from "../lib/state.svelte.js";
+  import { app, toast, call, saveSettings, askConfirm, startJob } from "../lib/state.svelte.js";
   import { api, avatar, dayTime } from "../lib/api.js";
   import { skillHover } from "../lib/skillhover.js";
   import Icon from "../lib/Icon.svelte";
@@ -599,7 +599,22 @@
               </button>
             {/each}
           {/each}
-          {#if !filtered.length}<p class="empty muted">No operator matches. Try clearing a filter.</p>{/if}
+          {#if !filtered.length}
+            {#if !ops.length}
+              <p class="empty muted">The operator list hasn't loaded. MAA's data may still be downloading; try again in a minute.</p>
+            {:else if pf.owned && !ops.some((o) => o.owned)}
+              <div class="empty scan">
+                <p><b>Your operators haven't been scanned yet</b>, so the app doesn't know who you own.</p>
+                <p class="muted">"Scan depot & operators" opens the game and reads your operator list (takes about a minute).</p>
+                <div class="row wrap">
+                  <button class="btn primary sm" onclick={() => { startJob({ kind: "scan" }); pickerEl.close(); }}><Icon name="refresh" size={13} /> Scan my operators</button>
+                  <button class="btn sm" onclick={() => (pf = { ...pf, owned: false })}>Show all operators for now</button>
+                </div>
+              </div>
+            {:else}
+              <p class="empty muted">No operator matches. Try clearing a filter.</p>
+            {/if}
+          {/if}
         </div>
       </section>
     </div>
@@ -773,6 +788,8 @@
   .pgrid { flex: 1; overflow: auto; padding: 4px 14px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 7px; align-content: start; }
   .ghead { grid-column: 1 / -1; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text); margin: 6px 0 0; }
   .empty { grid-column: 1 / -1; padding: 30px; text-align: center; }
+  .empty.scan { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .empty.scan p { margin: 0; max-width: 460px; }
   .pk { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 4px 6px; border-radius: 11px; cursor: pointer;
     background: var(--glass-2); border: 1px solid var(--line); color: var(--text); font: inherit; transition: transform .08s, border-color .12s; }
   .pk:hover { border-color: var(--accent); transform: translateY(-1px); }

@@ -3,6 +3,10 @@
     "version": "2.4.1",
     "date": "",
     "items": [
+      "Errors in Recent are now in plain words; the technical text is under \"details\".",
+      "A \"Reconnecting…\" bar shows while the panel restarts (for example after an update), and goes away by itself.",
+      "Base: if your operators haven't been scanned yet, the operator picker says so and offers to scan them.",
+      "The same message no longer pops up several times on top of each other.",
       "Auto-farm also does the daily recruitments (3 by default, before claiming the rewards). Turn it off or change the number on the Auto-farm card.",
       "\"What's new\" window: after an update the app shows what changed (you can open it again in Settings → Updates).",
       "Only one copy of the app: opening it again brings back the window that's already open (also from the tray).",

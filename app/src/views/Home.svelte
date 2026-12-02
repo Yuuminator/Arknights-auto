@@ -3,6 +3,7 @@
   import { app, startJob, saveSettings, savedPref, toast, call } from "../lib/state.svelte.js";
   import { api, hhmm, hhmmss, ago, dayTime } from "../lib/api.js";
   import Icon from "../lib/Icon.svelte";
+  import { friendly } from "../lib/errors.js";
 
   // ---------------------------------------------------------------- farm form
   let stage = $state("");
@@ -452,7 +453,11 @@
         {#each app.jobs.history.slice(0, 15) as j}
           <li>
             <span class="grow">{j.label}{j.runs ? ` · ${j.runs} runs` : ""}
-              {#if j.message && j.message !== "Finished"}<small class="muted">{j.message}</small>{/if}</span>
+              {#if j.message && j.message !== "Finished"}
+                {@const f = friendly(j.message)}
+                <small class="muted">{f.text}</small>
+                {#if f.detail}<details class="why"><summary>details</summary><code>{f.detail}</code></details>{/if}
+              {/if}</span>
             <span class="state {j.state}">{j.state}<small class="muted">{j.ended ? hhmm(j.ended) : ""}</small></span>
           </li>
         {:else}
@@ -551,6 +556,11 @@
   .hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   .hist li { display: flex; gap: 8px; padding: 6px 9px; background: var(--glass-2); border-radius: 9px; font-size: 12.5px; }
   .hist small { display: block; font-size: 11px; }
+  .hist .grow { min-width: 0; }
+  .why summary { font-size: 11px; color: var(--muted); cursor: pointer; width: fit-content; }
+  .why summary:hover { color: var(--text); }
+  .why code { display: block; margin-top: 4px; padding: 6px 8px; border-radius: 7px; background: var(--field); font: 11px/1.4 var(--mono);
+    white-space: pre-wrap; word-break: break-word; max-height: 140px; overflow: auto; color: var(--muted); }
   .state { font-size: 11.5px; font-weight: 700; text-align: right; }
   .state.done { color: var(--good); } .state.failed { color: var(--bad); }
   .state.stopped { color: var(--muted); } .state.running, .state.queued { color: var(--accent); }

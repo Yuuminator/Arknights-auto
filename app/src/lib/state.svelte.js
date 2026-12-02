@@ -1,5 +1,6 @@
 // Shared app state + the live WebSocket. Views read `app` directly (Svelte 5 runes).
 import { api, LoginRequired } from "./api.js";
+import { friendly } from "./errors.js";
 
 const BUILT_IN = Array.from({ length: 7 }, (_, i) => `/wallpapers/wall-${i + 1}.webp`);
 const ls = {
@@ -32,6 +33,7 @@ export const app = $state({
   version: null,
   update: null,
   sleepUntil: 0,          // "going to sleep" countdown end (ms), 0 = none
+  offline: false,         // lost the panel (restarting after an update, ...): shows "Reconnecting"
   confirm: null,          // the open confirmation window (lib/ConfirmDialog.svelte), or null
   whatsNew: null,         // { versions: [...] } while the "What's new" window is open
   myWalls: ls.get("ak.myWalls", []),   // official wallpapers downloaded on this PC (server/wallpapers.py)
@@ -40,10 +42,17 @@ const walls = () => [...BUILT_IN, ...app.myWalls.map((w) => w.url)];
 
 // ------------------------------------------------------------------ toasts
 let toastId = 0;
+const toastTimers = new Map();
 export function toast(text, kind = "info", ms = 5000) {
-  const id = ++toastId;
-  app.toasts.push({ id, text, kind });
-  setTimeout(() => { app.toasts = app.toasts.filter((t) => t.id !== id); }, ms);
+  // the same message again (e.g. clicking "Check for updates" a few times): keep one, restart its timer
+  let t = app.toasts.find((x) => x.text === text && x.kind === kind);
+  if (!t) {
+    t = { id: ++toastId, text, kind };
+    app.toasts.push(t);
+  }
+  const id = t.id;
+  clearTimeout(toastTimers.get(id));
+  toastTimers.set(id, setTimeout(() => { app.toasts = app.toasts.filter((x) => x.id !== id); toastTimers.delete(id); }, ms));
 }
 
 // ------------------------------------------------------------------ confirmation window
@@ -197,10 +206,13 @@ export async function boot() {
 
 // ------------------------------------------------------------------ live updates
 let ws, wsRetry = 1000, wsDropped = false;
+let offlineTimer;
 function connectWs() {
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws.onopen = () => {
     wsRetry = 1000;
+    clearTimeout(offlineTimer);
+    app.offline = false;
     if (wsDropped) {
       // the server restarted (update, crash, restart): reload everything we show
       wsDropped = false;
@@ -229,8 +241,8 @@ function connectWs() {
       case "sleep_cancelled": case "sleep_now": app.sleepUntil = 0; break;
       case "job_done": {
         const j = ev.job;
-        toast(`${j.label}: ${j.state}${j.message && j.message !== "Finished" ? ` (${j.message})` : ""}`,
-          j.state === "done" ? "good" : "bad");
+        const why = j.message && j.message !== "Finished" ? friendly(j.message).text : "";
+        toast(`${j.label}: ${j.state}${why ? ` (${why})` : ""}`, j.state === "done" ? "good" : "bad");
         refreshEmulator();
         break;
       }
@@ -242,6 +254,9 @@ function connectWs() {
   ws.onclose = (e) => {
     if (e.code === 4401) { app.needLogin = true; return; }
     wsDropped = true;
+    // only show "Reconnecting" if it doesn't come back right away (no flicker on short drops)
+    clearTimeout(offlineTimer);
+    offlineTimer = setTimeout(() => { app.offline = true; }, 1500);
     setTimeout(connectWs, wsRetry);
     wsRetry = Math.min(wsRetry * 2, 15000);
   };
