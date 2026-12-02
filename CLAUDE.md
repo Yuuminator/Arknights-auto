@@ -8,6 +8,12 @@ A desktop app that runs Arknights **Global/EN** dailies through **MAA (maa-cli)*
 - **Moving work between them:** at the start of a session, `git pull`. Before stopping, commit and push, but **only when the user asks**.
 - **Getting laptop changes onto the PC:** the user pulls on the PC, or uses the app's Update button, then restarts the app.
 
+## Branches
+- **`main` = stable.** Everyone's Update button (the user's friend too) reads `VERSION` from `main` and installs `main`. Only release-ready work goes there.
+- **`dev` = testing.** Experiments and new features go on `dev`. Nobody's app updates from it.
+- **Releasing:** when `dev` works, merge it into `main`, bump `VERSION`, tag `vX.Y.Z`, push, run `.\build-installer.ps1`. Only when the user asks.
+- **The gaming PC runs whatever branch is checked out** in `D:\Arknights - auto daily` (after a panel restart). Work on `dev` changes the user's own bot too; switch back with `git switch main` for a stable bot. Don't use the in-app Update button while on `dev` (it pulls `main`).
+
 ## Rules from the user
 - **Never let MAA rearrange the base.** Don't use MAA's Infrast task in its default mode (mode 0), which swaps in MAA's own picks. Base changes use the user's own plan: custom mode 10000 plus our formation tapper. Ask before enabling any MAA task that changes the account beyond what the user asked for.
 - **Base shifts use in-game formations.** Shifts are numbered 1, 2, 3 (shift 1 = Formation 1). Each shift has its own length (`shift_hours`).

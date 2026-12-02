@@ -3,7 +3,9 @@
 - Version: the VERSION file in the project root (e.g. 2.0.0).
 - Where updates come from: data/update.json {"repo": "owner/name"} (set in Settings), or the
   folder's git remote ("origin") if it's a git clone.
-- Check: reads VERSION from the repo's main (or master) branch.
+- Channel (Settings -> Updates): "stable" = the main branch (default), "testing" = the dev
+  branch. Check reads VERSION from that branch. Testing builds are numbered like 2.4.0-dev.3.
+  Switching channel offers that branch's version right away, even if its number is lower.
 - Apply:
     git clone  -> `git pull --ff-only`
     ZIP install -> downloads the branch ZIP and copies it over the folder, keeping everything
@@ -44,8 +46,53 @@ def current_version() -> str:
         return "0.0.0"
 
 
+CHANNELS = {"stable": ("main", "master"), "testing": ("dev",)}
+
+
 def _vtuple(v: str) -> tuple:
-    return tuple(int(x) for x in re.findall(r"\d+", v)[:3]) or (0,)
+    """Sortable version: 2.4.0-dev.3 < 2.4.0 (a testing build comes before its release)."""
+    nums = [int(x) for x in re.findall(r"\d+", v.split("-")[0])[:3]]
+    nums += [0] * (3 - len(nums))
+    m = re.search(r"-dev\.?(\d*)", v)
+    return (*nums, 0, int(m.group(1) or 0)) if m else (*nums, 1, 0)
+
+
+def _cfg() -> dict:
+    try:
+        d = json.loads(UPDATE_FILE.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_cfg(**changes) -> None:
+    d = {**_cfg(), **changes}
+    UPDATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    UPDATE_FILE.write_text(json.dumps(d), encoding="utf-8")
+
+
+def channel() -> str:
+    c = _cfg().get("channel")
+    return c if c in CHANNELS else "stable"
+
+
+def set_channel(c: str) -> None:
+    if c not in CHANNELS:
+        raise ValueError("The channel is stable or testing.")
+    _save_cfg(channel=c)
+
+
+def installed_branch() -> str:
+    """The branch this folder came from: the git branch in a clone, else what the last update
+    installed (setup-file installs start on main)."""
+    if (ROOT / ".git").exists():
+        try:
+            b = _git("rev-parse", "--abbrev-ref", "HEAD", timeout=10).stdout.strip()
+            if b and b != "HEAD":
+                return b
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return _cfg().get("branch") or "main"
 
 
 def _git(*args: str, timeout: float = 60) -> subprocess.CompletedProcess:
@@ -65,12 +112,9 @@ def _git_remote() -> str | None:
 
 
 def repo() -> str | None:
-    try:
-        r = json.loads(UPDATE_FILE.read_text(encoding="utf-8")).get("repo")
-        if r and REPO_RE.match(r):
-            return r
-    except (OSError, ValueError):
-        pass
+    r = _cfg().get("repo")
+    if r and REPO_RE.match(r):
+        return r
     r = _git_remote()
     if r:
         return r
@@ -86,8 +130,7 @@ def set_repo(r: str) -> None:
     r = re.sub(r"^https?://github\.com/", "", r).removesuffix(".git").strip("/")
     if r and not REPO_RE.match(r):
         raise ValueError("Use the form owner/name, e.g. yourname/arknights-auto-daily.")
-    UPDATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    UPDATE_FILE.write_text(json.dumps({"repo": r}), encoding="utf-8")
+    _save_cfg(repo=r)
 
 
 def _get(url: str, timeout: float = 20) -> bytes:
@@ -103,15 +146,25 @@ def check() -> dict:
         return {"current": cur, "available": False, "repo": None,
                 "message": "Set the GitHub repository in Settings to get updates."}
     last_err = None
-    for branch in ("main", "master"):
+    ch = channel()
+    here = installed_branch()
+    for branch in CHANNELS[ch]:
         try:
             latest = _get(f"https://raw.githubusercontent.com/{r}/{branch}/VERSION").decode().strip()
         except Exception as e:  # 404 on one branch, offline, ...
             last_err = e
             continue
-        avail = _vtuple(latest) > _vtuple(cur)
+        switching = here not in CHANNELS[ch]       # e.g. on stable, but Testing was picked
+        avail = switching or _vtuple(latest) > _vtuple(cur)
+        name = "Testing" if ch == "testing" else "Stable"
+        msg = (f"Switch to {name}: version {latest}." if switching
+               else f"Version {latest} is available." if avail
+               else f"You're on the latest {name.lower()} version ({cur}).")
         return {"current": cur, "latest": latest, "available": avail, "repo": r, "branch": branch,
-                "message": f"Version {latest} is available." if avail else f"You're on the latest version ({cur})."}
+                "channel": ch, "installed_branch": here, "switching": switching, "message": msg}
+    if ch == "testing" and "404" in str(last_err):
+        return {"current": cur, "available": False, "repo": r, "channel": ch,
+                "message": f"{r} has no testing (dev) branch right now."}
     if "404" in str(last_err):
         msg = (f"Can't see {r} on GitHub. If the repository is private, the app can't check it for "
                "updates: make it public, or update with git pull.")
@@ -248,6 +301,11 @@ def apply() -> dict:
     moved = _unlock_exes()
     try:
         if (ROOT / ".git").exists() and _git_remote():
+            if installed_branch() != branch:           # channel switch in a git clone
+                for cmd in (("fetch", "origin", branch), ("switch", branch)):
+                    p = _git(*cmd, timeout=300)
+                    if p.returncode != 0:
+                        raise RuntimeError(f"git {cmd[0]} failed: {(p.stderr or p.stdout).strip()[:300]}")
             p = _git("pull", "--ff-only", "origin", branch, timeout=300)
             if p.returncode != 0:
                 raise RuntimeError(f"git pull failed: {(p.stderr or p.stdout).strip()[:300]}")
@@ -261,6 +319,7 @@ def apply() -> dict:
                     old.rename(exe)
                 except OSError:
                     pass
+    _save_cfg(branch=branch)
     err = _refresh_packages()
     restart_soon()
     if err:

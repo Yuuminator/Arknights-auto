@@ -95,3 +95,28 @@ def test_setup_file_install_knows_the_repo(root):
     assert updater.repo() == "Yuuminator/Arknights-auto"
     updater.set_repo("someone/fork")            # a repo set in Settings still wins
     assert updater.repo() == "someone/fork"
+
+
+def test_versions_know_testing_builds():
+    v = updater._vtuple
+    assert v("2.4.0-dev.3") < v("2.4.0") < v("2.4.1-dev.1")
+    assert v("2.3.5") < v("2.4.0-dev.1") and v("2.4.0-dev.2") < v("2.4.0-dev.10")
+
+
+def test_channels_pick_the_branch_and_switching_is_offered(root, monkeypatch):
+    updater.set_repo("someone/ak-daily")
+    seen = []
+    monkeypatch.setattr(updater, "_get", lambda url, timeout=20: seen.append(url) or b"2.4.0-dev.1")
+    assert updater.channel() == "stable"
+    updater.set_channel("testing")
+    assert updater.repo() == "someone/ak-daily"                     # the channel doesn't drop the repo
+    r = updater.check()
+    assert "/dev/VERSION" in seen[-1] and r["switching"] and r["available"] and "Testing" in r["message"]
+    # back to stable while on dev: offered even though 2.3.5 < 2.4.0-dev.1
+    updater._save_cfg(branch="dev")
+    updater.set_channel("stable")
+    monkeypatch.setattr(updater, "_get", lambda url, timeout=20: b"2.3.5")
+    r = updater.check()
+    assert r["branch"] == "main" and r["switching"] and r["available"]
+    with pytest.raises(ValueError):
+        updater.set_channel("nightly")

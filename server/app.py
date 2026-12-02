@@ -609,6 +609,25 @@ def update_repo(body: RepoBody, request: Request):
     return {"repo": updater.repo()}
 
 
+class ChannelBody(BaseModel):
+    channel: str          # stable | testing
+
+
+@app.post("/api/update/channel")
+async def update_channel(body: ChannelBody, request: Request):
+    """Stable = main branch (default), Testing = dev branch. Returns a fresh check."""
+    from server import updater
+    _, local, _ = _client(request)
+    if not local:
+        raise HTTPException(403, "Do this from the PC.")
+    try:
+        updater.set_channel(body.channel)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    runner._say(f"Update channel: {'Testing (dev)' if body.channel == 'testing' else 'Stable'}.")
+    return await asyncio.to_thread(updater.check)
+
+
 @app.post("/api/update/apply")
 async def update_apply(request: Request):
     from server import updater
