@@ -14,7 +14,6 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = ROOT / "data" / "wallpapers"
@@ -80,6 +79,7 @@ def local() -> list[dict]:
 def download(item_id: int, url: str, title: str = "", author: str = "") -> dict:
     if not _ok_image(url):
         raise ValueError("Only images from the official Arknights site can be downloaded.")
+    from PIL import Image          # loaded here, so the panel still starts if Pillow is missing
     im = Image.open(io.BytesIO(_get(url, 90)))
     im = im.convert("RGB")
     if im.width > MAX_W:

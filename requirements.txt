@@ -1,7 +1,9 @@
 # Control panel, planner, job runner
 fastapi>=0.115
+pydantic>=2          # comes with fastapi; listed because the code imports it
 uvicorn>=0.32
 websockets>=13       # live log in the panel
+pillow>=10           # screenshots for the formation tapper / Create formations, wallpapers
 
 # tests (small; handy for anyone changing the code)
 pytest>=8
