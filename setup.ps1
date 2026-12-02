@@ -171,6 +171,7 @@ if (Ask "Put shortcuts on the Desktop?" $Shortcuts) {
 Write-Host "`n  All set!" -ForegroundColor Green
 Write-Host "  Open it any time with the Desktop shortcut or 'Arknights Auto Daily.exe' (Start.bat = browser version)." -ForegroundColor Gray
 if (-not $NoStart) {
-    Write-Host "  Opening the control panel now..." -ForegroundColor Gray
-    Start-Process -FilePath (Join-Path $Root 'Start.bat') -WorkingDirectory $Root
+    Write-Host "  Opening the app now..." -ForegroundColor Gray
+    $exe = Join-Path $Root 'Arknights Auto Daily.exe'
+    Start-Process -FilePath $(if (Test-Path $exe) { $exe } else { Join-Path $Root 'Start.bat' }) -WorkingDirectory $Root
 }

@@ -28,6 +28,7 @@ foreach ($f in $files) {
     $n++
 }
 Copy-Item (Join-Path $Root 'installer\uninstall-cleanup.ps1') $stage
+Copy-Item (Join-Path $Root 'installer\Finish-setup.bat') $stage
 # where the app's Update button looks: this repo's GitHub remote
 $url = git remote get-url origin
 if ($url -match 'github\.com[:/]+([^/]+/[^/]+?)(\.git)?/?$') {

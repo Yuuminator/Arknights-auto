@@ -44,6 +44,7 @@ ExtraDiskSpaceRequired=2147483648
 CloseApplications=yes
 
 [Messages]
+FinishedLabel=One more step runs in its own window: it downloads MAA, Python and game data (about 700 MB, 5-15 minutes). Leave it open - the app opens by itself when it's done.%n%nIf that window shows an error, check your internet connection and double-click Install.bat in the install folder.
 SelectDirBrowseLabel=Setup downloads MAA, Python and game data into this folder (about 2 GB). Pick a drive with enough free space. To continue, click Next.
 
 [Tasks]
@@ -55,9 +56,6 @@ Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs i
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
-
-[Run]
-Filename: "{app}\{#AppExe}"; Description: "Open {#AppName} now"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
 ; close the app, the panel server and MAA, and remove the app's scheduled tasks
@@ -90,18 +88,15 @@ Type: dirifempty; Name: "{app}"
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
-  Ok: Boolean;
 begin
   if CurStep = ssPostInstall then
   begin
-    WizardForm.StatusLabel.Caption :=
-      'Downloading MAA, Python and game data (about 700 MB). A window shows the progress - this can take 5-15 minutes.';
-    Ok := Exec('powershell.exe',
-      '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\setup.ps1') + '" -Shortcuts no -NoStart -PauseOnError',
-      ExpandConstant('{app}'), SW_SHOWNORMAL, ewWaitUntilTerminated, Code);
-    if (not Ok) or (Code <> 0) then
-      SuppressibleMsgBox('Setup couldn''t finish downloading everything (check your internet connection).' + #13#10#13#10 +
-        'To try again later, open this folder and double-click Install.bat:' + #13#10 + ExpandConstant('{app}'),
-        mbError, MB_OK, IDOK);
+    // Start the download step through Explorer, NOT as a child of this installer: Windows'
+    // junction protection that Setup runs under is inherited by child processes, and uv's
+    // Python install needs a junction (it failed with "untrusted mount point", os error 448).
+    if not ShellExec('', ExpandConstant('{win}\explorer.exe'),
+                     AddQuotes(ExpandConstant('{app}\Finish-setup.bat')), '', SW_SHOWNORMAL, ewNoWait, Code) then
+      SuppressibleMsgBox('Couldn''t start the last setup step. Open this folder and double-click Install.bat: ' +
+        ExpandConstant('{app}'), mbError, MB_OK, IDOK);
   end;
 end;
