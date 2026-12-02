@@ -85,11 +85,20 @@ class Device:
         self.scale = 1.0
 
     def _adb(self, *args: str, timeout: float = 20) -> bytes:
-        r = subprocess.run([self.adb, "-s", self.address, *args], capture_output=True,
-                           timeout=timeout, creationflags=NO_WINDOW)
-        if r.returncode != 0:
-            raise RuntimeError(f"ADB failed: {r.stderr.decode(errors='replace').strip()[:200]}")
-        return r.stdout
+        for attempt in range(3):
+            r = subprocess.run([self.adb, "-s", self.address, *args], capture_output=True,
+                               timeout=timeout, creationflags=NO_WINDOW)
+            # (stdout of a screenshot is a big PNG: only look at short output)
+            err = (r.stderr + (r.stdout if len(r.stdout) < 4096 else b"")).decode(errors="replace")
+            # Android refuses taps for a moment while another window is in front (e.g. right
+            # after the emulator or game starts): wait and try again
+            if "INJECT_EVENTS" in err and attempt < 2:
+                time.sleep(2)
+                continue
+            if r.returncode != 0 or "INJECT_EVENTS" in err:
+                raise RuntimeError(f"ADB failed: {err.strip()[:200]}")
+            return r.stdout
+        return b""
 
     def shot(self) -> Image.Image:
         im = Image.open(io.BytesIO(self._adb("exec-out", "screencap", "-p"))).convert("RGB")

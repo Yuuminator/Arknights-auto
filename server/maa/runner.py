@@ -110,6 +110,7 @@ class Job:
     timed_out: bool = False
     timeout: int | None = None       # stuck-job limit (s); None = TIMEOUTS[kind]
     frozen: str = ""                 # why we think the emulator froze ("" = it didn't)
+    warnings: list = field(default_factory=list)   # optional steps that failed (e.g. mail)
     is_retry: bool = False
     # progress, so a retry only redoes what's left
     task_state: list[str] = field(default_factory=list)   # per started MAA task: running|done|error
@@ -317,6 +318,26 @@ class Runner:
         return job.tasks[i]
 
     @staticmethod
+    def _maa_tasks(job: Job) -> list[dict]:
+        if job.tasks is None:                 # the Daily button runs daily.toml as it is
+            try:
+                import tomllib
+                return tomllib.loads((TASK_DIR / "daily.toml").read_text(encoding="utf-8")).get("tasks", [])
+            except (OSError, ValueError):
+                return []
+        return [t for t in job.tasks if t.get("type") != "AddOn"]
+
+    def _current_is_optional(self, job: Job) -> bool:
+        tasks = self._maa_tasks(job)
+        i = len(job.task_state) - 1
+        return 0 <= i < len(tasks) and task_builders.is_optional(tasks[i])
+
+    def _only_optional_failed(self, job: Job) -> bool:
+        tasks = self._maa_tasks(job)
+        errs = [i for i, s in enumerate(job.task_state) if s == "error"]
+        return bool(errs) and all(i < len(tasks) and task_builders.is_optional(tasks[i]) for i in errs)             and all(s == "done" or i in errs for i, s in enumerate(job.task_state))             and len(job.task_state) >= len(tasks)
+
+    @staticmethod
     def remaining_tasks(job: Job) -> list[dict] | None:
         """What a retry still has to do: tasks that didn't finish, with fights / recruits
         already done taken off. Game start-up is always kept (the emulator restarts)."""
@@ -506,6 +527,9 @@ class Runner:
             if job.kind in ("farm", "annihilation") and job.runs == 0 and not job.message:
                 job.message = f"No runs - not enough sanity ({job.sanity or '?'})"
             job.message = job.message or "Finished"
+        elif job.state == "running" and self._only_optional_failed(job):
+            job.state = "done"                    # e.g. only the mail step failed
+            job.message = "Finished, but " + " and ".join(job.warnings)
         elif job.state == "running":
             job.state = "failed"
             job.message = job.message or f"MAA exited with code {code}"
@@ -633,6 +657,9 @@ class Runner:
             elif what == "Error" and name == "Fight":
                 job.message = f"{name} failed (e.g. stage not supported or not unlocked)"
                 self._emit({"type": "task_error", "task": name, "job": job.public()})
+            elif what == "Error" and self._current_is_optional(job):
+                job.warnings.append("couldn't collect the mail")
+                self._say("Couldn't collect the mail (MAA didn't find the mail button). The rest still counts.", "WARN")
             elif what == "Error":
                 job.message = job.message or f"{name} failed"
             changed = True

@@ -61,7 +61,7 @@ def test_queued_job_farms_until_out_then_store_and_rewards(monkeypatch):
         "J", (), {"public": lambda self: {}})())
     app_mod.queue_autofarm({"stage": "1-7", "mall": True, "award": True})
     types = [t["type"] for t in seen["task_list"]]
-    assert types == ["StartUp", "Fight", "Mall", "Award"]
+    assert types == ["StartUp", "Fight", "Mall", "Award", "Award"]
     fight = seen["task_list"][1]["params"]
     assert fight["stage"] == "1-7" and "times" not in fight and fight["stone"] == 0
     assert seen["source"] == "auto" and seen["label"].startswith("Auto-farm")

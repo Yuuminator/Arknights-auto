@@ -48,7 +48,13 @@ force_shopping_if_credit_full = true
 [[tasks]]
 name = "Rewards"
 type = "Award"
-params = { award = true, mail = true }
+params = { award = true, mail = false }
+
+# 5b. Mail - its own step so a missing mail button doesn't count as the rewards failing
+[[tasks]]
+name = "Mail"
+type = "Award"
+params = { award = false, mail = true }
 
 # 6. Close the game
 [[tasks]]

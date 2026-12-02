@@ -7,7 +7,8 @@ from server.maa.tasks import build
 
 def test_award_and_mall_are_separate_jobs():
     label, tasks = build("award")
-    assert [t["type"] for t in tasks] == ["StartUp", "Award"] and tasks[1]["params"] == {"award": True, "mail": True}
+    assert [t["type"] for t in tasks] == ["StartUp", "Award", "Award"] and tasks[1]["params"] == {"award": True, "mail": False}
+    assert tasks[2]["params"] == {"award": False, "mail": True}
     label, tasks = build("mall")
     assert [t["type"] for t in tasks] == ["StartUp", "Mall"] and tasks[1]["params"]["shopping"] is True
 
@@ -31,7 +32,7 @@ def test_voice_annihilation(text, n):
 def test_farm_with_ticked_extras_runs_in_order():
     from server.maa.tasks import farm_with_extras
     label, tasks = farm_with_extras("1-7", None, 0, ["award", "mall", "annihilation"], anni_times=2)
-    assert [t["type"] for t in tasks] == ["StartUp", "Fight", "Fight", "Mall", "Award"]
+    assert [t["type"] for t in tasks] == ["StartUp", "Fight", "Fight", "Mall", "Award", "Award"]
     assert tasks[1]["params"]["stage"] == "Annihilation" and tasks[1]["params"]["times"] == 2
     assert tasks[2]["params"]["stage"] == "1-7"
     assert label == "Farm 1-7 + Annihilation ×2 + credit store + rewards"
@@ -50,7 +51,7 @@ def test_run_endpoint_accepts_extras(monkeypatch):
     monkeypatch.setattr(appmod.runner, "submit", fake_submit)
     c = TestClient(appmod.app, client=("127.0.0.1", 1))
     c.post("/api/run", json={"kind": "farm", "stage": "1-7", "extras": ["award", "bogus"]})
-    assert got["kind"] == "farm" and [t["type"] for t in got["tasks"]] == ["StartUp", "Fight", "Award"]
+    assert got["kind"] == "farm" and [t["type"] for t in got["tasks"]] == ["StartUp", "Fight", "Award", "Award"]
 
 
 def test_annihilation_without_a_stage():
@@ -60,4 +61,4 @@ def test_annihilation_without_a_stage():
     assert [t["type"] for t in tasks] == ["StartUp", "Fight"]
     assert tasks[1]["params"]["stage"] == "Annihilation" and tasks[1]["params"]["times"] == 2
     label, tasks = tb.farm_with_extras(None, None, 0, ["annihilation", "award"], anni_times=1)
-    assert label == "Annihilation ×1 + rewards" and [t["type"] for t in tasks] == ["StartUp", "Fight", "Award"]
+    assert label == "Annihilation ×1 + rewards" and [t["type"] for t in tasks] == ["StartUp", "Fight", "Award", "Award"]

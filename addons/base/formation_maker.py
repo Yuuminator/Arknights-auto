@@ -120,6 +120,31 @@ def _on_picker(im: Image.Image) -> bool:
     return r < 40 and 90 < g < 145 and 140 < b < 200 and all(185 < v < 225 for v in t)
 
 
+def _wait_for(dev: Device, check, timeout: float = 15, every: float = 0.7):
+    """Screenshots until check(image) is true (slow PCs/emulators need longer than a fixed wait).
+    Returns the image that matched, or None after `timeout` seconds."""
+    end = time.time() + timeout
+    while True:
+        im = dev.shot()
+        if check(im):
+            return im
+        if time.time() >= end:
+            return None
+        time.sleep(every)
+
+
+def _fail(dev: Device, why: str) -> RuntimeError:
+    """Save what the screen showed (logs/formation-error.png) and make the error."""
+    try:
+        p = ROOT / "logs" / "formation-error.png"
+        p.parent.mkdir(exist_ok=True)
+        dev.shot().save(p)
+        why += f" (screenshot: logs/{p.name})"
+    except Exception:
+        pass
+    return RuntimeError(why)
+
+
 def _scroll_down(dev: Device) -> None:
     for _ in range(2):
         dev.swipe((1000, 950), (1000, 450), 400, 0.8)
@@ -181,10 +206,11 @@ def make_room(dev: Device, item: dict, runner, say) -> list[str]:
         ys = _trash_buttons(im)
         if not ys:
             break
-        dev.tap((TRASH_X, ys[0]), 1.2)
-        if not _delete_popup(dev.shot()):
-            raise RuntimeError(f"{label}: the delete question didn't show up")
-        dev.tap(P_DELETE_OK, 1.5)
+        dev.tap((TRASH_X, ys[0]), 0.5)
+        if not _wait_for(dev, _delete_popup, 8):
+            raise _fail(dev, f"{label}: the delete question didn't show up")
+        dev.tap(P_DELETE_OK, 0.5)
+        _wait_for(dev, lambda im: in_dialog(im) and not _delete_popup(im), 8)
     else:
         raise RuntimeError(f"{label}: couldn't delete the old formations")
     say(f"Formations: {label} - old formations deleted.")
@@ -196,16 +222,16 @@ def make_room(dev: Device, item: dict, runner, say) -> list[str]:
         add = _find_add_button(dev.shot())
         if add is None:
             raise RuntimeError(f"{label}: no '+ Preset Formation' button for formation {s + 1}")
-        dev.tap((996, add), 2)
+        dev.tap((996, add), 2.5)
         if not ops:
             say(f"Formations: {label} formation {s + 1} - nobody in this shift, left empty.")
             continue
         _scroll_down(dev)
         add = _find_add_button(dev.shot())
         slot_y = (add - ROW_ABOVE_ADD) if add else LAST_ROW_Y
-        dev.tap((SLOT_X, slot_y), 2.5)
-        if not _on_picker(dev.shot()):
-            raise RuntimeError(f"{label}: the operator picker didn't open for formation {s + 1}")
+        dev.tap((SLOT_X, slot_y), 1)
+        if not _wait_for(dev, _on_picker, 15):
+            raise _fail(dev, f"{label}: the operator picker didn't open for formation {s + 1}")
         if runner.stop_requested:
             dev.tap((68, 58), 2)                           # leave the picker without saving
             raise RuntimeError("stopped")
@@ -213,12 +239,12 @@ def make_room(dev: Device, item: dict, runner, say) -> list[str]:
         say(f"Formations: {label} formation {s + 1} - MAA picks {len(names)} operator(s).")
         if not run_maa(runner, say):
             problems.append(f"formation {s + 1}: MAA didn't finish")
-        im = dev.shot()
-        if _on_picker(im):                                # MAA couldn't confirm: leave without saving
+        im = _wait_for(dev, lambda i: in_dialog(i) or _on_picker(i), 15) or dev.shot()
+        if _on_picker(im) and not in_dialog(im):          # MAA couldn't confirm: leave without saving
             dev.tap((68, 58), 2)
             problems.append(f"formation {s + 1}: not saved")
-        elif not in_dialog(dev.shot()):
-            raise RuntimeError(f"{label}: the formation screen closed unexpectedly")
+        elif not in_dialog(im):
+            raise _fail(dev, f"{label}: the formation screen closed unexpectedly")
     return problems
 
 

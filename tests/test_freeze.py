@@ -106,3 +106,23 @@ def test_no_retry_after_stop_for_normal_failures_or_for_base():
     base = rm.Job(2, "base", "Base: shift 0", [])
     base.state, base.frozen = "failed", "x"                           # base has its own retry
     assert not r._retry_if_frozen(base)
+
+
+def test_only_the_mail_failing_still_counts_as_done():
+    # his auto-farm on 2026-12-02: rewards claimed, then MAA couldn't find the mail button
+    _, tasks = tb.farm_with_extras("CF-8", None, 0, ["mall", "award"])
+    r = _runner()
+    job = rm.Job(1, "farm", "Auto-farm", tasks)
+    feed(r, job, "StartUp Start", "StartUp Completed", "Fight Start", "Fight Completed",
+         "Mall Start", "Mall Completed", "Award Start", "Award Completed", "Award Start", "Award Error")
+    assert job.warnings == ["couldn't collect the mail"] and not job.message
+    assert r._only_optional_failed(job)
+
+
+def test_rewards_failing_is_still_a_failure():
+    _, tasks = tb.farm_with_extras("CF-8", None, 0, ["award"])
+    r = _runner()
+    job = rm.Job(1, "farm", "Auto-farm", tasks)
+    feed(r, job, "StartUp Start", "StartUp Completed", "Fight Start", "Fight Completed",
+         "Award Start", "Award Error")
+    assert job.message == "Award failed" and not r._only_optional_failed(job)

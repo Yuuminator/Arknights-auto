@@ -39,8 +39,20 @@ def mall() -> dict:
 
 
 def award() -> dict:
-    """Daily + weekly mission rewards and mail."""
-    return {"name": "Rewards", "type": "Award", "params": {"award": True, "mail": True}}
+    """Daily + weekly mission rewards."""
+    return {"name": "Rewards", "type": "Award", "params": {"award": True, "mail": False}}
+
+
+def mail() -> dict:
+    """Collect mail. Its own step, after the rewards: if MAA can't find the mail button, the
+    rewards still count and the job still finishes (see is_optional)."""
+    return {"name": "Mail", "type": "Award", "params": {"award": False, "mail": True}}
+
+
+def is_optional(task: dict) -> bool:
+    """A step whose failure only gives a warning, not a failed job."""
+    p = task.get("params") or {}
+    return task.get("type") == "Award" and bool(p.get("mail")) and not p.get("award")
 
 
 def annihilation(times: int | None = None, potions: int = 0) -> dict:
@@ -96,11 +108,11 @@ def build(kind: str, stage: str = "", times: int | None = None,
         t = fight(stage, times, drops, potions)
         return t["name"], [start_up(), t]
     if kind == "rewards":
-        return "Credit store, friends & rewards", [start_up(), mall(), award()]
+        return "Credit store, friends & rewards", [start_up(), mall(), award(), mail()]
     if kind == "recruit":
         return recruit_job(times or 4, True)
     if kind == "award":
-        return "Claim daily & weekly rewards", [start_up(), award()]
+        return "Claim daily & weekly rewards", [start_up(), award(), mail()]
     if kind == "mall":
         return "Credit store & friends", [start_up(), mall()]
     if kind == "annihilation":
@@ -144,7 +156,7 @@ def farm_with_extras(stage: str | None, times: int | None, potions: int, extras:
         tasks.append(mall())
         names.append("credit store")
     if "award" in extras:
-        tasks.append(award())
+        tasks += [award(), mail()]
         names.append("rewards")
     label = " + ".join(names)
     return (label[:1].upper() + label[1:]), tasks
