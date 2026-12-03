@@ -318,6 +318,36 @@ class Runner:
         return job.tasks[i]
 
     @staticmethod
+    def _with_sanity_read(job: Job, segments: list) -> list:
+        """Jobs that don't farm (base shifts, recruitment, rewards...): stop right after the game
+        opens (main menu) to read sanity, then carry on. Farming jobs get it from MAA anyway."""
+        if any(t.get("type") == "Fight" for t in (job.tasks or [])):
+            return segments
+        for i, (kind, part) in enumerate(segments):
+            if kind == "maa" and part and part[0].get("type") == "StartUp":
+                rest = part[1:]
+                return segments[:i] + [("maa", part[:1]), ("sanity", None)]                     + ([("maa", rest)] if rest else []) + segments[i + 1:]
+        return segments
+
+    def _read_sanity(self, job: Job) -> None:
+        """[ADD-ON] One screenshot of the main menu -> sanity tracker. Never fails the job."""
+        st = self.emulator
+        if not getattr(st, "adb_address", None):
+            return
+        try:
+            from addons.base.formations import Device
+            from server import sanity_read
+            time.sleep(2)                      # let the main menu finish drawing
+            got = sanity_read.read(Device(st.adb_path or "adb", st.adb_address).shot())
+        except Exception as e:                 # no OCR language, adb hiccup, ...
+            self._say(f"Couldn't read sanity from the main menu ({e}).", "WARN")
+            return
+        if got:
+            sanity_store.record(*got)
+            self._emit({"type": "sanity"})
+            self._say(f"Sanity on the main menu: {got[0]}/{got[1]}.")
+
+    @staticmethod
     def _maa_tasks(job: Job) -> list[dict]:
         if job.tasks is None:                 # the Daily button runs daily.toml as it is
             try:
@@ -486,10 +516,14 @@ class Runner:
                     segments[-1][1].append(t)
                 else:
                     segments.append(("maa", [t]))
+            segments = self._with_sanity_read(job, segments)
         code = 0
         for kind, part in segments:
             if self._stop_requested or code != 0:
                 break
+            if kind == "sanity":
+                self._read_sanity(job)
+                continue
             if kind == "addon":
                 job.step = part.get("name", "ADD-ON step")
                 self._changed()

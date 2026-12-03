@@ -175,7 +175,8 @@ def test_runner_runs_maa_and_addon_steps_in_order(monkeypatch):
                                   {"name": "C", "type": "Custom"}])
     job.state = "running"
     r._run_job(job)
-    assert calls == [("maa", ["A", "B"]), ("addon", "emu"), ("maa", ["C"])]
+    # the game opens on its own first (sanity is read from the main menu there), then the rest
+    assert calls == [("maa", ["A"]), ("maa", ["B"]), ("addon", "emu"), ("maa", ["C"])]
     assert job.state == "done"
 
 
