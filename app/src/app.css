@@ -32,6 +32,24 @@
   --shade: 0 10px 30px rgba(0, 0, 0, .35);
   --wall-tint: 13, 16, 22;
 }
+:root[data-cursed] {            /* easter egg: you lost the staring contest */
+  color-scheme: dark;
+  --bg: #050102;
+  --glass: rgba(14, 3, 5, .74);
+  --glass-2: rgba(40, 6, 10, .7);
+  --solid: #120305;
+  --field: rgba(6, 1, 2, .6);
+  --line: rgba(255, 40, 60, .16);
+  --line-2: rgba(255, 40, 60, .32);
+  --text: #f6e9ea;
+  --muted: #b98a8f;
+  --accent: #e3122b;
+  --accent-ink: #fff;
+  --meter: #e3122b;
+  --warn: #ff4458;          /* warnings ("Not done", full sanity) turn red too, no yellow left */
+  --meter-warn: #ff2a40;
+  --wall-tint: 6, 0, 1;
+}
 :root[data-theme="light"] {
   color-scheme: light;
   --bg: #eef1f6;

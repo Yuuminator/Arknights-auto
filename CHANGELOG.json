@@ -3,6 +3,7 @@
     "version": "2.4.1",
     "date": "",
     "items": [
+      "Something in the settings...",
       "Auto-farm can use Sanity Potions: tick \"Use 3 Sanity Potions\" (pick the number) and every run uses exactly that many after your own sanity. Originite Prime is still never used.",
       "Sanity is now also read from the main menu whenever the app opens the game (base shifts, recruitment, rewards...), so the tracker stays right on days you don't farm.",
       "Errors in Recent are now in plain words; the technical text is under \"details\".",

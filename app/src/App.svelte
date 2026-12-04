@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { app, boot, applyTheme, pickWallpaper, cycleTheme, stopAll } from "./lib/state.svelte.js";
+  import { app, boot, applyTheme, pickWallpaper, cycleTheme, stopAll, endStare } from "./lib/state.svelte.js";
   import { api } from "./lib/api.js";
   import Icon from "./lib/Icon.svelte";
   import ConfirmDialog from "./lib/ConfirmDialog.svelte";
@@ -72,9 +72,25 @@
   const dark = $derived(app.theme === "dark" || (app.theme === "system" && document.documentElement.dataset.theme === "dark"));
 </script>
 
-{#if app.wallOn && app.wall}
+{#if app.cursed}
+  <!-- easter egg: the staring contest is now the background -->
+  <video class="wall cursed-bg" src="/easter/stare.mp4" autoplay muted loop playsinline></video>
+  <div class="wall-tint" style="--dim: {Math.max(0.45, app.wallDim / 100)}"></div>
+{:else if app.wallOn && app.wall}
   <div class="wall" style="background-image: url('{app.wall}')"></div>
   <div class="wall-tint" style="--dim: {app.wallDim / 100}"></div>
+{/if}
+
+<svelte:window onkeydown={(e) => { if (app.staring && e.key === "Escape") endStare(); }} />
+
+{#if app.staring}
+  <div class="stare" role="dialog" aria-label="Staring contest">
+    <!-- the sides: a blurred, darker copy fills the space the video doesn't cover (no black bars) -->
+    <video class="stare-fill" src="/easter/stare.mp4" autoplay muted playsinline aria-hidden="true"></video>
+    <!-- svelte-ignore a11y_media_has_caption -->
+    <video class="stare-main" src="/easter/stare.mp4" autoplay playsinline onended={endStare} onerror={endStare}></video>
+    <span class="stare-skip">Esc to look away</span>
+  </div>
 {/if}
 
 {#if app.needLogin}
@@ -178,6 +194,14 @@
 <style>
   .wall { position: fixed; inset: 0; z-index: -2; background: center / cover no-repeat; transform: scale(1.02);
     animation: fadein .8s ease; }
+  /* a <video> doesn't stretch like a background picture: pin it to the window and crop to fill, centred */
+  .cursed-bg { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; transform: none;
+    object-fit: cover; object-position: 50% 50%; filter: saturate(1.15) !important; }
+  .stare { position: fixed; inset: 0; z-index: 1000; background: #000; display: grid; place-items: center; animation: fadein .25s ease; }
+  .stare video { position: absolute; inset: 0; margin: auto; width: 100%; height: 100%; object-position: 50% 50%; }
+  .stare-main { object-fit: contain; }
+  .stare-fill { object-fit: cover; filter: blur(28px) brightness(.55) saturate(1.2); transform: scale(1.12); }
+  .stare-skip { position: absolute; right: 16px; bottom: 12px; font-size: 11px; color: rgba(255, 255, 255, .35); }
   .wall-tint { position: fixed; inset: 0; z-index: -1;
     background:
       radial-gradient(130% 100% at 60% 40%, transparent 35%, rgba(var(--wall-tint), .55) 100%),

@@ -33,6 +33,8 @@ export const app = $state({
   version: null,
   update: null,
   sleepUntil: 0,          // "going to sleep" countdown end (ms), 0 = none
+  cursed: ls.get("ak.cursed", false),   // easter egg: lost the staring contest (red/black theme)
+  staring: false,                       // the staring-contest video is playing full screen
   offline: false,         // lost the panel (restarting after an update, ...): shows "Reconnecting"
   confirm: null,          // the open confirmation window (lib/ConfirmDialog.svelte), or null
   whatsNew: null,         // { versions: [...] } while the "What's new" window is open
@@ -106,13 +108,19 @@ export async function openWhatsNew() {
 // ------------------------------------------------------------------ theme + wallpaper
 const mq = matchMedia("(prefers-color-scheme: dark)");
 export function applyTheme() {
-  const dark = app.theme === "dark" || (app.theme === "system" && mq.matches);
+  const dark = app.cursed || app.theme === "dark" || (app.theme === "system" && mq.matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  if (app.cursed) document.documentElement.dataset.cursed = "1";
+  else delete document.documentElement.dataset.cursed;
   localStorage.setItem("ak.theme", app.theme);        // read by index.html before first paint
   ls.set("ak.themeMode", app.theme);
 }
 mq.addEventListener?.("change", applyTheme);
 export function setTheme(t) { app.theme = t; applyTheme(); }
+// easter egg (Settings -> About -> "Dare to stare?" x7)
+export function startStare() { app.staring = true; }
+export function endStare() { app.staring = false; app.cursed = true; ls.set("ak.cursed", true); applyTheme(); }
+export function liftCurse() { app.cursed = false; ls.set("ak.cursed", false); applyTheme(); }
 export function cycleTheme() {
   const dark = document.documentElement.dataset.theme === "dark";
   setTheme(dark ? "light" : "dark");

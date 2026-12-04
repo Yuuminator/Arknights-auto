@@ -1,6 +1,6 @@
 <script>
   import { app, setTheme, pickWallpaper, saveLooks, checkUpdate, toast, savedPref, saveSettings,
-           setWallpaper, setMyWalls, askConfirm, openWhatsNew } from "../lib/state.svelte.js";
+           setWallpaper, setMyWalls, askConfirm, openWhatsNew, startStare, liftCurse } from "../lib/state.svelte.js";
   import { api } from "../lib/api.js";
   import Icon from "../lib/Icon.svelte";
 
@@ -83,6 +83,16 @@
   async function dropWall(w) {
     try { setMyWalls((await api(`/api/wallpapers/${w.id}`, undefined, "DELETE")).wallpapers); }
     catch (e) { toast(e.message, "bad"); }
+  }
+
+  // easter egg: 7 clicks
+  const STARE_LINES = ["Dare to stare?", "…sure?", "It's looking back.", "Don't blink.", "Closer…", "Last chance.", "Don't."];
+  let stares = $state(0);
+  let shake = $state(false);
+  function stare() {
+    stares++;
+    shake = false; requestAnimationFrame(() => (shake = true));
+    if (stares >= 7) { stares = 0; startStare(); }
   }
 
   function showSetup() { savedPref.set("ak.setupHidden", false); location.hash = ""; location.reload(); }
@@ -232,10 +242,24 @@
         {/each}
       </tbody>
     </table>
+    <div class="egg">
+      {#if app.cursed}
+        <span class="muted small">You lost the staring contest.</span>
+        <button class="btn sm stare-btn" onclick={liftCurse}>Look away (undo)</button>
+      {:else}
+        <button class="btn sm stare-btn" class:shake onclick={stare} onanimationend={() => (shake = false)}>{STARE_LINES[stares]}</button>
+      {/if}
+    </div>
   </section>
 </div>
 
 <style>
+  .egg { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 8px; }
+  .stare-btn { color: #ff3b4e; border-color: color-mix(in srgb, #ff3b4e 45%, transparent);
+    background: color-mix(in srgb, #ff3b4e 10%, transparent); font-size: 11.5px; min-height: 26px; padding: 2px 10px; }
+  .stare-btn:hover { background: color-mix(in srgb, #ff3b4e 22%, transparent); }
+  .stare-btn.shake { animation: shake .35s ease; }
+  @keyframes shake { 20% { transform: translateX(-3px); } 40% { transform: translateX(3px); } 60% { transform: translateX(-2px); } 80% { transform: translateX(2px); } }
   .chan { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .kit { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
   .kit .sub { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
