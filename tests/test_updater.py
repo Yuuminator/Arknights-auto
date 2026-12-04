@@ -59,9 +59,12 @@ def test_zip_update_replaces_code_and_keeps_personal_files(root, monkeypatch):
     (root / "config" / "server.toml").write_text("mine")
     (root / "data").mkdir()
     (root / "data" / "plan.json").write_text("my plan")
+    (root / "server" / "web" / "assets").mkdir(parents=True)
+    (root / "server" / "web" / "assets" / "index-OLD.js").write_text("old build")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("ak-daily-main/VERSION", "2.1.0\n")
+        z.writestr("ak-daily-main/server/web/assets/index-NEW.js", "new build")
         z.writestr("ak-daily-main/server/app.py", "new")
         z.writestr("ak-daily-main/config/server.toml", "theirs")
         z.writestr("ak-daily-main/config/server.example.toml", "template")
@@ -76,6 +79,7 @@ def test_zip_update_replaces_code_and_keeps_personal_files(root, monkeypatch):
     assert (root / "config" / "server.toml").read_text() == "mine"          # kept
     assert (root / "data" / "plan.json").read_text() == "my plan"           # kept
     assert updater.current_version() == "2.1.0"
+    assert [p.name for p in (root / "server" / "web" / "assets").iterdir()] == ["index-NEW.js"]   # old build gone
 
 
 def test_zip_with_bad_paths_is_refused(root, monkeypatch):

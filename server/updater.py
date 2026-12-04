@@ -139,6 +139,15 @@ def _get(url: str, timeout: float = 20) -> bytes:
         return r.read()
 
 
+def _reachable(r: str) -> bool:
+    """The repository itself can be seen (public): its main branch answers."""
+    try:
+        _get(f"https://raw.githubusercontent.com/{r}/main/VERSION", timeout=10)
+        return True
+    except Exception:
+        return False
+
+
 def check() -> dict:
     cur = current_version()
     r = repo()
@@ -162,12 +171,12 @@ def check() -> dict:
                else f"You're on the latest {name.lower()} version ({cur}).")
         return {"current": cur, "latest": latest, "available": avail, "repo": r, "branch": branch,
                 "channel": ch, "installed_branch": here, "switching": switching, "message": msg}
-    if ch == "testing" and "404" in str(last_err):
+    if ch == "testing" and "404" in str(last_err) and _reachable(r):
         return {"current": cur, "available": False, "repo": r, "channel": ch,
                 "message": f"{r} has no testing (dev) branch right now."}
     if "404" in str(last_err):
-        msg = (f"Can't see {r} on GitHub. If the repository is private, the app can't check it for "
-               "updates: make it public, or update with git pull.")
+        msg = (f"Can't see {r} on GitHub - it's private, renamed or gone. Updates only work while the "
+               "repository is public.")
     else:
         msg = f"Couldn't reach GitHub to check for updates. Check your internet connection. ({last_err})"
     return {"current": cur, "available": False, "repo": r, "message": msg}
@@ -203,6 +212,9 @@ def _apply_zip(r: str, branch: str) -> int:
     if len(tops) != 1:
         raise RuntimeError("unexpected ZIP layout")
     src = tops[0]
+    # the built interface gets new file names every build: drop the old ones instead of piling up
+    if (src / "server" / "web" / "assets").is_dir():
+        shutil.rmtree(ROOT / "server" / "web" / "assets", ignore_errors=True)
     n = 0
     for f in src.rglob("*"):
         if not f.is_file():

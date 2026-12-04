@@ -390,6 +390,10 @@
             <label class="toggle" title="If all recruitment slots are still busy, finish them with Expedited Plans so the new recruitments can start">
               <input type="checkbox" checked={af.recruit_expedite} onchange={(e) => saveAf({ recruit_expedite: e.currentTarget.checked })} /> Use Expedited Plans</label>
           {/if}
+          <label class="toggle" title="Every run uses exactly this many Sanity Potions: it farms the sanity you have, then uses them one by one and farms those too. Originite Prime is never used.">
+            <input type="checkbox" checked={af.potions_on} onchange={(e) => saveAf({ potions_on: e.currentTarget.checked })} /> Use
+            <input type="number" class="mini" min="1" max="99" value={af.potions} aria-label="Sanity Potions per run"
+                   onchange={(e) => saveAf({ potions: parseInt(e.currentTarget.value, 10) || 1 })} /> Sanity Potions</label>
         </div>
         <label class="switch" title="When an automatic run finishes (auto-farm or a base shift) and nothing else is queued, close MuMu entirely. Not after jobs you start yourself."><input type="checkbox" checked={app.settings.close_emulator_after_auto !== false} onchange={(e) => saveSettings({ close_emulator_after_auto: e.currentTarget.checked })} /> Close MuMu afterwards</label>
         <div class="af-row">
@@ -407,7 +411,7 @@
         {/if}
         {#if afMsg}<p class="small bad">{afMsg}</p>{/if}
         <p class="muted small">{af.enabled
-          ? `Next: ${afNext}. ${af.recruit ? `Recruits ${af.recruit_times}×, then farms` : "Farms"} ${af.stage} until sanity runs out${app.settings.use_potions ? ` (up to ${app.settings.potion_max} potions)` : ""}. If the PC is off then, it runs when the app starts later that day.`
+          ? `Next: ${afNext}. ${af.recruit ? `Recruits ${af.recruit_times}×, then farms` : "Farms"} ${af.stage} until sanity runs out${af.potions_on ? `, then uses ${af.potions} Sanity Potion${af.potions === 1 ? "" : "s"}` : app.settings.use_potions ? ` (up to ${app.settings.potion_max} potions)` : ""}. If the PC is off then, it runs when the app starts later that day.`
           : "Off. Pick a stage and a time, then turn it on."}</p>
       {:else}<p class="muted small">…</p>{/if}
     </section>

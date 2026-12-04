@@ -352,6 +352,8 @@ class AutoFarmBody(BaseModel):
     recruit: bool | None = None
     recruit_times: int | None = None
     recruit_expedite: bool | None = None
+    potions_on: bool | None = None
+    potions: int | None = None
     sleep: bool | None = None
     sleep_idle_minutes: int | None = None
 
@@ -361,7 +363,10 @@ def queue_autofarm(s: dict) -> dict:
     credit store and rewards if ticked. Afterwards the PC may go back to sleep (Base tab
     "Sleep between shifts")."""
     extras = [k for k in ("mall", "award") if s.get(k)]
-    label, tasks = task_builders.farm_with_extras(s["stage"], None, settings.potions_for_job(), extras)
+    # its own potion setting: use exactly that many every run (farming until out uses them all);
+    # off = the general Sanity Potions setting from the Farm card
+    pots = int(s.get("potions") or 0) if s.get("potions_on") else settings.potions_for_job()
+    label, tasks = task_builders.farm_with_extras(s["stage"], None, pots, extras)
     if s.get("recruit", True):
         # recruitments right after the game opens: they don't need sanity, and they're done
         # before the rewards are claimed, so the daily "recruit" mission counts

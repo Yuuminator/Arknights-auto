@@ -100,3 +100,20 @@ def test_daily_run_recruits_three_times_before_the_rewards(monkeypatch):
     assert "recruitment ×3" in seen["label"]
     s = autofarm.update({"recruit_times": 99, "recruit_expedite": True})
     assert s["recruit_times"] == 10 and s["recruit_expedite"]
+
+
+def test_auto_farm_uses_its_own_potion_count(monkeypatch):
+    from server import app as app_mod
+    seen = {}
+    monkeypatch.setattr(app_mod.runner, "submit", lambda *a, **k: seen.update(k) or type(
+        "J", (), {"public": lambda self: {}})())
+    monkeypatch.setattr(app_mod.settings, "potions_for_job", lambda: 0)     # Farm card setting off
+    s = autofarm.update({"stage": "CF-8", "potions_on": True, "potions": 3, "recruit": False})
+    app_mod.queue_autofarm(s)
+    fight = next(t for t in seen["task_list"] if t["type"] == "Fight")
+    assert fight["params"]["medicine"] == 3 and fight["params"]["stone"] == 0 and "times" not in fight["params"]
+    s = autofarm.update({"potions_on": False})
+    app_mod.queue_autofarm(s)
+    fight = next(t for t in seen["task_list"] if t["type"] == "Fight")
+    assert fight["params"]["medicine"] == 0                                   # back to the Farm card setting
+    assert autofarm.update({"potions": 500})["potions"] == 99

@@ -91,6 +91,29 @@ if ($vc -and $vc.Installed -eq 1) {
     Write-Ok "installed"
 }
 
+# The desktop app's window is a WebView2 window. Windows 11 has the runtime built in; some
+# Windows 10 PCs don't (the app window would just not open). Get it from Microsoft if missing.
+$wv2Key = 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+$wv2 = @("HKLM:\SOFTWARE\WOW6432Node\$($wv2Key.Substring(9))", "HKLM:\$wv2Key", "HKCU:\$wv2Key") |
+    ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ -and $_ -ne '0.0.0.0' } |
+    Select-Object -First 1
+if ($wv2) {
+    Write-Ok "WebView2 runtime (for the app window): $wv2"
+} else {
+    Write-Warn "WebView2 runtime (needed for the app window) is missing - getting it from Microsoft (about 2 MB)."
+    Write-Warn "If Windows asks for permission, click Yes."
+    $tmp = Join-Path $Root 'tools\_download'; New-Item -ItemType Directory -Force $tmp | Out-Null
+    try {
+        Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile "$tmp\MicrosoftEdgeWebview2Setup.exe" -UseBasicParsing
+        $p = Start-Process "$tmp\MicrosoftEdgeWebview2Setup.exe" -ArgumentList '/silent', '/install' -Wait -PassThru
+        if ($p.ExitCode -eq 0) { Write-Ok "installed" }
+        else { Write-Warn "WebView2 install returned $($p.ExitCode). If the app window stays blank, use Start.bat (browser) instead." }
+    } catch {
+        Write-Warn "Couldn't install WebView2 ($_). If the app window stays blank, use Start.bat (browser) instead."
+    }
+    Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+}
+
 # ---------------------------------------------------------------- 2. Git (for MAA's stage data updates)
 Write-Step 2 "Git (MAA uses it to update stage data)"
 if (Get-Command git -ErrorAction SilentlyContinue) {
@@ -153,6 +176,14 @@ switch ($emu) {
     default      { Write-Warn "No MuMu 12 / LDPlayer 9 / BlueStacks 5 found. Install one, or set type = ""manual"" in config\emulator.toml." }
 }
 Write-Note "Set the emulator to 1920x1080 and log in to Arknights (EN) once. The panel's Setup check will tell you if anything's off."
+# Reading sanity from the game's main menu uses Windows' built-in OCR (needs an OCR language)
+$ocrLangs = 0
+try {
+    $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+    $ocrLangs = @([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages).Count
+} catch {}
+if ($ocrLangs -gt 0) { Write-Ok "Windows text reading available (used to read sanity from the main menu)" }
+else { Write-Warn "Windows has no OCR language, so sanity is only read while farming. Add one in Settings > Time & language > Language (e.g. English)." }
 
 if (Ask "Put shortcuts on the Desktop?" $Shortcuts) {
     $shell = New-Object -ComObject WScript.Shell

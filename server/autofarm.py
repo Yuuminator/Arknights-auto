@@ -28,6 +28,8 @@ DEFAULTS = {
     "recruit": True,          # recruitments first (the daily mission wants 3)
     "recruit_times": 3,
     "recruit_expedite": False,  # use Expedited Plans when the slots are still busy
+    "potions_on": False,      # use Sanity Potions every run (never Originite Prime)
+    "potions": 3,             # ...exactly this many: it farms the sanity you have, then uses them one by one
     "sleep": False,           # Windows wakes the PC for it; afterwards it sleeps again if unused
     "sleep_idle_minutes": 10, # ...and nobody touched it for this long
     "last_run": "",           # YYYY-MM-DD of the last day it ran (or was skipped on purpose)
@@ -65,12 +67,14 @@ def update(changes: dict, now: datetime | None = None) -> dict:
     now = now or datetime.now()
     s = get()
     before = (s["enabled"], s["time"])
-    for k in ("enabled", "mall", "award", "sleep", "recruit", "recruit_expedite"):
+    for k in ("enabled", "mall", "award", "sleep", "recruit", "recruit_expedite", "potions_on"):
         if changes.get(k) is not None:
             s[k] = bool(changes[k])
     if changes.get("time") is not None:
         h, m = _parse_time(changes["time"])
         s["time"] = f"{h:02d}:{m:02d}"
+    if changes.get("potions") is not None:
+        s["potions"] = max(1, min(99, int(changes["potions"])))
     if changes.get("recruit_times") is not None:
         s["recruit_times"] = max(1, min(10, int(changes["recruit_times"])))
     if changes.get("sleep_idle_minutes") is not None:
