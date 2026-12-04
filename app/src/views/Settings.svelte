@@ -89,11 +89,21 @@
   const STARE_LINES = ["Dare to stare?", "…sure?", "It's looking back.", "Don't blink.", "Closer…", "Last chance.", "Don't."];
   let stares = $state(0);
   let shake = $state(false);
-  function stare() {
+  let stareEl = $state();
+  let from = $state({ dx: 0, dy: 0 });       // where the button was, relative to the screen centre
+  function stare(e) {
+    if (stares === 5) {
+      // the last step: the button glides to the middle of the screen, so you're looking right there
+      const r = (e?.currentTarget || stareEl).getBoundingClientRect();
+      from = { dx: r.left + r.width / 2 - innerWidth / 2, dy: r.top + r.height / 2 - innerHeight / 2 };
+    }
     stares++;
     shake = false; requestAnimationFrame(() => (shake = true));
     if (stares >= 7) { stares = 0; startStare(); }
   }
+  function backOff() { stares = 0; }        // clicked away / Esc on the last step: start over
+  // put an element straight on the page (cards use a blur effect, which would trap "fixed" inside them)
+  function portal(node) { document.body.appendChild(node); return { destroy() { node.remove(); } }; }
 
   function showSetup() { savedPref.set("ak.setupHidden", false); location.hash = ""; location.reload(); }
 </script>
@@ -247,7 +257,13 @@
         <span class="muted small">You lost the staring contest.</span>
         <button class="btn sm stare-btn" onclick={liftCurse}>Look away (undo)</button>
       {:else}
-        <button class="btn sm stare-btn" class:shake onclick={stare} onanimationend={() => (shake = false)}>{STARE_LINES[stares]}</button>
+        <button class="btn sm stare-btn" class:shake class:gone={stares === 6} bind:this={stareEl} onclick={stare}
+                onanimationend={() => (shake = false)}>{STARE_LINES[stares]}</button>
+        {#if stares === 6}
+          <!-- the 7th click happens dead centre -->
+          <div class="stare-focus" role="presentation" onclick={backOff} use:portal></div>
+          <button class="btn stare-btn stare-center" style="--dx: {from.dx}px; --dy: {from.dy}px" onclick={stare} use:portal>{STARE_LINES[6]}</button>
+        {/if}
       {/if}
     </div>
   </section>
@@ -259,6 +275,17 @@
     background: color-mix(in srgb, #ff3b4e 10%, transparent); font-size: 11.5px; min-height: 26px; padding: 2px 10px; }
   .stare-btn:hover { background: color-mix(in srgb, #ff3b4e 22%, transparent); }
   .stare-btn.shake { animation: shake .35s ease; }
+  .stare-btn.gone { visibility: hidden; }
+  .stare-focus { position: fixed; inset: 0; z-index: 900; background: rgba(0, 0, 0, .72); animation: focusin .6s ease both; }
+  .stare-center { position: fixed; left: 50%; top: 50%; z-index: 901; font-size: 18px; min-height: 48px; padding: 8px 26px;
+    color: #ff3b4e; background: #120305; border: 1px solid color-mix(in srgb, #ff3b4e 60%, transparent);
+    transform: translate(-50%, -50%); animation: tocenter .7s cubic-bezier(.2, .8, .2, 1) both, throb 1.6s ease-in-out .8s infinite;
+    box-shadow: 0 0 40px rgba(255, 30, 50, .25); }
+  .stare-center:hover { background: #2a0509; }
+  @keyframes tocenter { from { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.6); }
+                        to { transform: translate(-50%, -50%) scale(1); } }
+  @keyframes throb { 50% { box-shadow: 0 0 70px rgba(255, 30, 50, .45); } }
+  @keyframes focusin { from { opacity: 0; } }
   @keyframes shake { 20% { transform: translateX(-3px); } 40% { transform: translateX(3px); } 60% { transform: translateX(-2px); } 80% { transform: translateX(2px); } }
   .chan { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .kit { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
