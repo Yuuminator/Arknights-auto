@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { app, boot, applyTheme, pickWallpaper, cycleTheme, stopAll, endStare } from "./lib/state.svelte.js";
+  import { app, boot, applyTheme, pickWallpaper, cycleTheme, stopAll, endStare, cancelStare } from "./lib/state.svelte.js";
   import { api } from "./lib/api.js";
   import Icon from "./lib/Icon.svelte";
   import ConfirmDialog from "./lib/ConfirmDialog.svelte";
@@ -69,19 +69,23 @@
     const gained = Math.floor((Date.now() / 1000 - s.read_at) / s.regen_secs);
     return s.read >= s.max ? s.read : Math.min(s.max, s.read + Math.max(0, gained));
   });
-  // easter egg video: start it ourselves (if the sound is blocked, play it muted instead), only
-  // close when it really reached the end, and if it can't play at all say so instead of vanishing
-  let stareErr = $state("");
+  // easter egg video: start it ourselves (if the sound is blocked, play it muted). The curse only
+  // happens once the video really played. If it can't play at all, nothing happens: no curse.
+  let stareVid = null;
   function stareVideo(v) {
-    stareErr = "";
-    const go = () => v.play().catch(() => { v.muted = true; v.play().catch((e) => (stareErr = `can't play (${e?.name || "blocked"})`)); });
-    go();
-    const onErr = () => { stareErr = `couldn't load the video (error ${v.error?.code ?? "?"})`; console.warn("stare video", v.error); };
-    const onEnd = () => { if (v.duration && v.currentTime >= v.duration - 0.5) endStare(); };
+    stareVid = v;
+    const fail = (why) => { console.warn("stare video:", why); cancelStare(); };
+    v.play().catch(() => { v.muted = true; v.play().catch((e) => fail(e?.name || "blocked")); });
+    const onErr = () => fail(`error ${v.error?.code ?? "?"}`);
+    const onEnd = () => { if (v.duration && v.currentTime >= v.duration - 0.5) endStare(); else cancelStare(); };
+    // nothing on screen after 4 s (stuck loading): give up quietly
+    const t = setTimeout(() => { if (!(v.currentTime > 0)) fail("didn't start"); }, 4000);
     v.addEventListener("error", onErr);
     v.addEventListener("ended", onEnd);
-    return { destroy() { v.removeEventListener("error", onErr); v.removeEventListener("ended", onEnd); } };
+    return { destroy() { clearTimeout(t); stareVid = null; v.removeEventListener("error", onErr); v.removeEventListener("ended", onEnd); } };
   }
+  // Esc: skipping a video that's playing still counts; if it never started, nothing happens
+  function stareEsc() { if (stareVid && stareVid.currentTime > 0) endStare(); else cancelStare(); }
   const dark = $derived(app.theme === "dark" || (app.theme === "system" && document.documentElement.dataset.theme === "dark"));
 </script>
 
@@ -94,7 +98,7 @@
   <div class="wall-tint" style="--dim: {app.wallDim / 100}"></div>
 {/if}
 
-<svelte:window onkeydown={(e) => { if (app.staring && e.key === "Escape") endStare(); }} />
+<svelte:window onkeydown={(e) => { if (app.staring && e.key === "Escape") stareEsc(); }} />
 
 {#if app.staring}
   <div class="stare" role="dialog" aria-label="Staring contest">
@@ -102,7 +106,6 @@
     <video class="stare-fill" src="/easter/stare.mp4" autoplay muted playsinline aria-hidden="true"></video>
     <!-- svelte-ignore a11y_media_has_caption -->
     <video class="stare-main" src="/easter/stare.mp4" playsinline preload="auto" use:stareVideo></video>
-    {#if stareErr}<span class="stare-err">The video {stareErr}. Press Esc.</span>{/if}
     <span class="stare-skip">Esc to look away</span>
   </div>
 {/if}
@@ -215,7 +218,6 @@
   .stare video { position: absolute; inset: 0; margin: auto; width: 100%; height: 100%; object-position: 50% 50%; }
   .stare-main { object-fit: contain; }
   .stare-fill { object-fit: cover; filter: blur(28px) brightness(.55) saturate(1.2); transform: scale(1.12); }
-  .stare-err { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #ff3b4e; font-size: 14px; }
   .stare-skip { position: absolute; right: 16px; bottom: 12px; font-size: 11px; color: rgba(255, 255, 255, .35); }
   .wall-tint { position: fixed; inset: 0; z-index: -1;
     background:

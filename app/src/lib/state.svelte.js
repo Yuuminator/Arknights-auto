@@ -120,6 +120,8 @@ export function setTheme(t) { app.theme = t; applyTheme(); }
 // easter egg (Settings -> About -> "Dare to stare?" x7)
 export function startStare() { app.staring = true; }
 export function endStare() { app.staring = false; app.cursed = true; ls.set("ak.cursed", true); applyTheme(); }
+// the video couldn't play: close it as if nothing happened (no curse)
+export function cancelStare() { app.staring = false; }
 export function liftCurse() { app.cursed = false; ls.set("ak.cursed", false); applyTheme(); }
 export function cycleTheme() {
   const dark = document.documentElement.dataset.theme === "dark";
