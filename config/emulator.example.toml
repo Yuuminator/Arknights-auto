@@ -14,6 +14,9 @@ vm_index = 0
 # Seconds to wait for Android to finish booting before giving up.
 boot_timeout = 180
 
+# If MuMu hangs or doesn't boot in time, force-close it and start it again this many times.
+boot_retries = 2
+
 # Close the emulator after the scheduled daily run finishes.
 shutdown_after_daily = false
 

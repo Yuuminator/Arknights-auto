@@ -137,7 +137,8 @@ def normalize(plan: dict) -> dict:
     st = p.get("state") or {}
     cur = st.get("current")
     p["state"] = {"current": cur if isinstance(cur, int) and 0 <= cur < n else None,
-                  "last_switch": st.get("last_switch"), "last_attempt": st.get("last_attempt")}
+                  "last_switch": st.get("last_switch"), "last_attempt": st.get("last_attempt"),
+                  "fails": int(st.get("fails") or 0)}
     p["auto"] = bool(p.get("auto"))
     p["formations"] = bool(p.get("formations"))
     fm = p.get("formations_made")                    # room id -> what its formations were made from
@@ -501,7 +502,7 @@ def restock_task(plan: dict, shift: int) -> dict | None:
 
 def mark_switched(shift: int) -> None:
     p = load()
-    p["state"] = {"current": shift, "last_switch": time.time(), "last_attempt": time.time()}
+    p["state"] = {"current": shift, "last_switch": time.time(), "last_attempt": time.time(), "fails": 0}
     save(p)
 
 
@@ -509,6 +510,23 @@ def mark_attempt() -> None:
     p = load()
     p["state"]["last_attempt"] = time.time()
     save(p)
+
+
+def mark_failed() -> int:
+    """A shift failed even after its quick retry. Returns how many times in a row."""
+    p = load()
+    p["state"]["fails"] = int(p["state"].get("fails") or 0) + 1
+    save(p)
+    return p["state"]["fails"]
+
+
+# after a failed shift, try again after 15 min, then 30, then every hour (not a full shift later)
+RETRY_MINUTES = (15, 30, 60)
+
+
+def retry_delay(fails: int) -> int:
+    """Seconds to wait before trying a failed shift again."""
+    return RETRY_MINUTES[min(fails, len(RETRY_MINUTES)) - 1] * 60
 
 
 def _hours(v, default: int) -> int:

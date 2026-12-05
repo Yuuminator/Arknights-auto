@@ -34,6 +34,11 @@ DEFAULT_DIRS = [
 ]
 MANAGER_SUBPATHS = [r"nx_main\MuMuManager.exe", r"shell\MuMuManager.exe"]
 
+# MuMu's own windows and its virtual machine. Force-closed when MuMu hangs. MuMuVMMSVC
+# (its background service) is left alone; it recovers by itself.
+MUMU_PROCESSES = ["MuMuNxMain.exe", "MuMuNxDevice.exe", "MuMuPlayer.exe",
+                  "MuMuVMMHeadless.exe", "MuMuManager.exe"]
+
 
 class EmulatorError(RuntimeError):
     pass
@@ -119,12 +124,16 @@ class MuMu:
 
     # MuMuManager returns non-zero exit codes even on success, so we read its JSON instead.
     def _run(self, *args: str, timeout: float = 60) -> dict:
-        proc = subprocess.run(
-            [str(self.manager), *args],
-            capture_output=True,
-            timeout=timeout,
-            creationflags=subprocess.CREATE_NO_WINDOW,
-        )
+        try:
+            proc = subprocess.run(
+                [str(self.manager), *args],
+                capture_output=True,
+                timeout=timeout,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+        except subprocess.TimeoutExpired:
+            raise EmulatorError(f"MuMu isn't responding (MuMuManager '{args[0]}' got no answer "
+                                f"in {int(timeout)} s).") from None
         out = proc.stdout.decode("utf-8", errors="replace").strip()
         start = out.find("{")
         if start == -1:
@@ -141,7 +150,7 @@ class MuMu:
         return None
 
     def status(self) -> Status:
-        info = self._run("info", "-v", self.index)
+        info = self._run("info", "-v", self.index, timeout=30)
         process = bool(info.get("is_process_started"))
         android = bool(info.get("is_android_started"))
         address = None
@@ -149,7 +158,7 @@ class MuMu:
         if android and ip and port:
             address = f"{ip}:{port}"
         elif android:
-            adb = self._run("adb", "-v", self.index)
+            adb = self._run("adb", "-v", self.index, timeout=30)
             ip, port = adb.get("adb_host") or adb.get("adb_host_ip"), adb.get("adb_port")
             if ip and port:
                 address = f"{ip}:{port}"
@@ -168,26 +177,64 @@ class MuMu:
         except (subprocess.TimeoutExpired, OSError):
             return False
 
-    def ensure_running(self, log=print) -> Status:
-        st = self.status()
+    def _ready(self) -> Status | None:
+        """The status if Android is up and ADB answers, else None. A hung MuMuManager counts
+        as "not ready yet", not as a crash."""
+        try:
+            st = self.status()
+        except EmulatorError:
+            return None
         if st.android_started and st.adb_address and self._adb_ok(st.adb_address):
+            return st
+        return None
+
+    def ensure_running(self, log=print) -> Status:
+        """Start MuMu if needed and wait until it's ready. If it hangs or doesn't boot in
+        time, force-close it and start it fresh (boot_retries more times, default 2)."""
+        st = self._ready()
+        if st:
             log(f"[emulator] MuMu already running, ADB {st.adb_address}")
             return st
-        if not st.process_started:
-            log("[emulator] starting MuMu Player...")
-            self._run("control", "-v", self.index, "launch", timeout=120)
-        deadline = time.monotonic() + float(self.cfg.get("boot_timeout", 180))
-        while time.monotonic() < deadline:
-            time.sleep(3)
-            st = self.status()
-            if st.android_started and st.adb_address and self._adb_ok(st.adb_address):
-                log(f"[emulator] ready, ADB {st.adb_address}")
-                return st
-        raise EmulatorError("MuMu did not finish booting in time (boot_timeout in config/emulator.toml).")
+        tries = 1 + max(0, int(self.cfg.get("boot_retries", 2)))
+        for n in range(1, tries + 1):
+            if n > 1:
+                log(f"[emulator] MuMu is stuck. Force-closing it and starting it again "
+                    f"(try {n} of {tries})...")
+                self.force_kill(log)
+                time.sleep(5)
+            try:
+                if n > 1 or not self.status().process_started:
+                    log("[emulator] starting MuMu Player...")
+                    self._run("control", "-v", self.index, "launch", timeout=120)
+            except EmulatorError as e:
+                log(f"[emulator] {e}")
+                continue
+            deadline = time.monotonic() + float(self.cfg.get("boot_timeout", 180))
+            while time.monotonic() < deadline:
+                time.sleep(3)
+                st = self._ready()
+                if st:
+                    log(f"[emulator] ready, ADB {st.adb_address}")
+                    return st
+        raise EmulatorError(f"MuMu didn't start after {tries} tries, even after force-closing it. "
+                            "Try restarting the PC.")
+
+    def force_kill(self, log=print) -> None:
+        """Kill every MuMu window/VM process (for when MuMu itself is frozen)."""
+        for image in MUMU_PROCESSES:
+            try:
+                subprocess.run(["taskkill", "/F", "/T", "/IM", image], capture_output=True,
+                               timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        log("[emulator] force-closed MuMu")
 
     def shutdown(self, log=print) -> None:
         log("[emulator] shutting down MuMu Player")
-        self._run("control", "-v", self.index, "shutdown", timeout=60)
+        try:
+            self._run("control", "-v", self.index, "shutdown", timeout=30)
+        except EmulatorError:
+            self.force_kill(log)        # MuMu is frozen: close it the hard way
 
 
 PROFILE_FILE = ROOT / "config" / "maa" / "profiles" / "default.toml"

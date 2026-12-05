@@ -135,8 +135,11 @@ def queue_shift(shift: int | None = None, source: str = "panel", retry: bool = F
             except ValueError as e:
                 _runner._say(f"Couldn't retry: {e}", "WARN")
         elif job.state == "failed":
+            fails = bp.mark_failed()
+            wait = bp.retry_delay(fails) // 60
             _runner._say(f"Base shift {p['shifts'][shift]} failed again ({job.message}). "
-                         "Auto-rotate tries again at the next interval.", "ERROR")
+                         f"Auto-rotate tries again in {wait} min.", "ERROR")
+            _sync_wake(bp.load())       # so Windows wakes the PC for the retry
             _maybe_sleep()
 
     first = []
@@ -368,8 +371,7 @@ def _sync_wake(p: dict) -> None:
 def _next_due(p: dict) -> float | None:
     if not p["auto"]:
         return None
-    last = max(p["state"]["last_switch"] or 0, p["state"].get("last_attempt") or 0)
-    return (last + bp.shift_length(p, p["state"]["current"]) * 3600) if last else time.time()
+    return due_at(p) or time.time()
 
 
 class AutoBody(BaseModel):
@@ -386,9 +388,23 @@ def set_auto(body: AutoBody):
     return {"plan": p}
 
 
+def due_at(p: dict) -> float | None:
+    """When the next shift is due (None = right away: nothing tried yet).
+    Normally a full shift length after the last try. After a shift that failed (even after its
+    quick retry), much sooner: 15 min, then 30, then every hour, until it works."""
+    st = p["state"]
+    last = max(st["last_switch"] or 0, st.get("last_attempt") or 0)
+    if not last:
+        return None
+    fails = int(st.get("fails") or 0)
+    if fails:
+        return (st.get("last_attempt") or last) + bp.retry_delay(fails)
+    return last + bp.shift_length(p, st["current"]) * 3600
+
+
 def is_due(p: dict, now: float) -> bool:
-    last = max(p["state"]["last_switch"] or 0, p["state"].get("last_attempt") or 0)
-    return not last or now - last >= bp.shift_length(p, p["state"]["current"]) * 3600
+    at = due_at(p)
+    return at is None or now >= at
 
 
 def pause_auto(reason: str) -> None:
@@ -417,7 +433,7 @@ def _keep_awake(on: bool) -> None:
 def _auto_loop() -> None:
     """Every minute: if auto-rotation is on and a shift is due, queue the next one.
     'Due' counts from the last attempt too, so a shift that failed or was stopped is
-    NOT retried every minute - it waits for the next interval."""
+    NOT retried every minute - it waits for the next interval (15/30/60 min after a failure)."""
     while True:
         time.sleep(60)
         try:
