@@ -69,6 +69,19 @@
     const gained = Math.floor((Date.now() / 1000 - s.read_at) / s.regen_secs);
     return s.read >= s.max ? s.read : Math.min(s.max, s.read + Math.max(0, gained));
   });
+  // easter egg video: start it ourselves (if the sound is blocked, play it muted instead), only
+  // close when it really reached the end, and if it can't play at all say so instead of vanishing
+  let stareErr = $state("");
+  function stareVideo(v) {
+    stareErr = "";
+    const go = () => v.play().catch(() => { v.muted = true; v.play().catch((e) => (stareErr = `can't play (${e?.name || "blocked"})`)); });
+    go();
+    const onErr = () => { stareErr = `couldn't load the video (error ${v.error?.code ?? "?"})`; console.warn("stare video", v.error); };
+    const onEnd = () => { if (v.duration && v.currentTime >= v.duration - 0.5) endStare(); };
+    v.addEventListener("error", onErr);
+    v.addEventListener("ended", onEnd);
+    return { destroy() { v.removeEventListener("error", onErr); v.removeEventListener("ended", onEnd); } };
+  }
   const dark = $derived(app.theme === "dark" || (app.theme === "system" && document.documentElement.dataset.theme === "dark"));
 </script>
 
@@ -88,7 +101,8 @@
     <!-- the sides: a blurred, darker copy fills the space the video doesn't cover (no black bars) -->
     <video class="stare-fill" src="/easter/stare.mp4" autoplay muted playsinline aria-hidden="true"></video>
     <!-- svelte-ignore a11y_media_has_caption -->
-    <video class="stare-main" src="/easter/stare.mp4" autoplay playsinline onended={endStare} onerror={endStare}></video>
+    <video class="stare-main" src="/easter/stare.mp4" playsinline preload="auto" use:stareVideo></video>
+    {#if stareErr}<span class="stare-err">The video {stareErr}. Press Esc.</span>{/if}
     <span class="stare-skip">Esc to look away</span>
   </div>
 {/if}
@@ -201,6 +215,7 @@
   .stare video { position: absolute; inset: 0; margin: auto; width: 100%; height: 100%; object-position: 50% 50%; }
   .stare-main { object-fit: contain; }
   .stare-fill { object-fit: cover; filter: blur(28px) brightness(.55) saturate(1.2); transform: scale(1.12); }
+  .stare-err { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #ff3b4e; font-size: 14px; }
   .stare-skip { position: absolute; right: 16px; bottom: 12px; font-size: 11px; color: rgba(255, 255, 255, .35); }
   .wall-tint { position: fixed; inset: 0; z-index: -1;
     background:
