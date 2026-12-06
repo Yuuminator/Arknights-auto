@@ -46,7 +46,9 @@ def idle_seconds() -> float:
 
 
 def wake_timers_allowed() -> bool | None:
-    """Power plan setting 'Allow wake timers' (plugged in). None = couldn't tell."""
+    """Power plan setting 'Allow wake timers' (plugged in). None = couldn't tell.
+    0 = Disable, 1 = Enable, 2 = Important wake timers only. Only 1 lets our scheduled task
+    wake the PC: 'Important only' blocks it (common Windows 11 default)."""
     try:
         out = subprocess.run(["powercfg", "/q", "SCHEME_CURRENT", "SUB_SLEEP", "RTCWAKE"],
                              capture_output=True, text=True, timeout=15, creationflags=NO_WINDOW).stdout
@@ -54,7 +56,7 @@ def wake_timers_allowed() -> bool | None:
         return None
     for line in out.splitlines():
         if "Current AC Power Setting Index" in line:
-            return int(line.split(":")[-1].strip(), 16) != 0
+            return int(line.split(":")[-1].strip(), 16) == 1
     return None
 
 

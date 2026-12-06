@@ -392,7 +392,7 @@
     </div>
     {#if plan.sleep_between}
       {#if sleepInfo?.wake_timers === false}
-        <p class="note warn small">Windows has <b>wake timers turned off</b>, so it can't wake the PC for shifts. Turn on
+        <p class="note warn small">Windows has <b>wake timers turned off</b> (or set to "Important only"), so it can't wake the PC for shifts. Turn on
           Control Panel → Power Options → Change plan settings → Advanced → Sleep → <b>Allow wake timers: Enable</b>.</p>
       {:else if !plan.auto}
         <p class="note info small">Turn on auto-rotate so the app knows when to wake the PC.</p>

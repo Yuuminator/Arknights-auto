@@ -137,3 +137,11 @@ def test_always_sleep_setting_ignores_people_but_not_jobs(fake, monkeypatch):
     assert fake["sleep"] == 1 and "Cancel" in said[0]
     said, _ = run(sl.Sleeper(), forced, 5, busy=True)
     assert fake["sleep"] == 1 and "job" in said[0]              # still never with a job running
+
+
+@pytest.mark.parametrize("value,allowed", [("0x00000000", False), ("0x00000001", True),
+                                           ("0x00000002", False)])   # 2 = "Important wake timers only"
+def test_wake_timers_only_count_when_fully_enabled(monkeypatch, value, allowed):
+    out = f"    Current AC Power Setting Index: {value}\n    Current DC Power Setting Index: 0x00000001\n"
+    monkeypatch.setattr(sl.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": out})())
+    assert sl.wake_timers_allowed() is allowed
