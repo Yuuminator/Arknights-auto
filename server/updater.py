@@ -366,12 +366,14 @@ def watch_for_updates(busy, say, every: float = 30) -> threading.Thread:
     start = STARTED_STAMP = code_stamp()
 
     def loop():
-        told = False
+        told, prev = False, start
         while True:
             time.sleep(every)
             try:
                 now = code_stamp()
-                if now == start:
+                settled = now == prev     # same as last check: the pull/commit is finished
+                prev = now
+                if now == start or not settled:
                     continue
                 if busy():
                     if not told:
