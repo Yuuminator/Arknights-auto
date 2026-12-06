@@ -4,6 +4,8 @@
     "date": "",
     "items": [
       "Something in the settings...",
+      "Base formations: rooms with the same people as last shift are now checked in the game too (and fixed if they drifted) instead of skipped. Rooms with the same name show as #1, #2... in the log, and skipped rooms say why.",
+      "If a room's formation is tapped but doesn't switch, the whole base shift is redone (with a restarted emulator, then again after 15/30/60 min) instead of being counted as done.",
       "If MuMu freezes or doesn't start, the app now force-closes it and starts it again (up to 3 tries). A base shift that still fails is tried again after 15 min, then 30, then every hour, instead of waiting a whole shift.",
       "Auto-farm can use Sanity Potions: tick \"Use 3 Sanity Potions\" (pick the number) and every run uses exactly that many after your own sanity. Originite Prime is still never used.",
       "Sanity is now also read from the main menu whenever the app opens the game (base shifts, recruitment, rewards...), so the tracker stays right on days you don't farm.",

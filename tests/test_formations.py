@@ -22,19 +22,25 @@ def plan3():
     return bp.normalize(p)
 
 
-def test_actions_map_shift_to_formation_and_skip_unchanged_rooms():
+def test_actions_map_shift_to_formation_and_check_unchanged_rooms_too():
     p = plan3()
     p["state"]["current"] = 0
     acts = {a["room"]: a for a in fm.actions(p, 1)}
     assert [a["type"] for a in fm.actions(p, 1)][:2] == ["control", "meeting"]   # dialog order
-    assert acts["cc"]["formation"] is None and "same people as shift 1" in acts["cc"]["why"]
+    assert acts["cc"]["formation"] == 2      # same people as shift 1: still checked in the game
     assert acts["rr"]["formation"] == 2
     assert acts["fac1"]["formation"] == 2
     assert acts["fac2"]["formation"] is None and "empty" in acts["fac2"]["why"]
     assert acts["hr"]["why"] == "done by MAA"
-    # if the previous shift wasn't actually done, nothing is skipped as "same"
-    p["state"]["current"] = None
-    assert {a["room"]: a for a in fm.actions(p, 1)}["cc"]["formation"] == 2
+
+
+def test_same_named_rooms_get_numbers():
+    p = plan3()
+    for r in p["rooms"]:
+        if r["type"] == "manufacture":
+            r["label"] = "FAC GOLD"
+    labels = [a["label"] for a in fm.actions(p, 1) if a["type"] == "manufacture"]
+    assert labels[:2] == ["FAC GOLD #1", "FAC GOLD #2"] and len(set(labels)) == len(labels)
 
 
 def test_shift_tasks_with_formations():
@@ -150,6 +156,26 @@ def test_missing_formation_is_reported_not_tapped():
     dev = FakeDevice([1] * len(fm.game_rooms(p)), saved=1)
     res = fm.run(dev, p, 1, say=lambda *a: None)
     assert "RR" in res["missing"] and all(t[0] != fm.BTN_X for t in dev.taps)
+
+
+def test_room_that_doesnt_switch_fails_the_shift_so_it_is_redone(monkeypatch):
+    import pytest
+    p = plan3()
+    dev = FakeDevice([1] * len(fm.game_rooms(p)))
+    real_tap = dev.tap
+
+    def stuck_tap(xy, wait=0):              # RR's button does nothing
+        if xy[0] == fm.BTN_X and dev.room == 1:
+            dev.taps.append(xy)
+            return
+        real_tap(xy, wait)
+    dev.tap = stuck_tap
+    monkeypatch.setattr(fm, "Device", lambda adb, addr: dev)
+    runner = SimpleNamespace(emulator=SimpleNamespace(adb_address="x", adb_path="adb"),
+                             stop_requested=False, _say=lambda *a: None)
+    with pytest.raises(RuntimeError, match="didn't switch: RR"):
+        fm.step(p, 1)["run"](runner)
+    assert dev.current[0] == 2              # the rooms that did switch stay switched
 
 
 def test_runner_runs_maa_and_addon_steps_in_order(monkeypatch):

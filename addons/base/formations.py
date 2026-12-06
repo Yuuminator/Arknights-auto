@@ -53,15 +53,21 @@ def game_rooms(plan: dict) -> list[dict]:
 
 
 def actions(plan: dict, shift: int) -> list[dict]:
-    """Per room in the dialog: which formation to apply, or why it is skipped."""
-    n = len(plan["shifts"])
-    prev = (shift - 1) % n
-    prev_done = plan["state"].get("current") == prev
+    """Per room in the dialog: which formation to apply, or why it is skipped.
+    A room with the same people as last shift is NOT skipped: the game's own button says
+    whether it's already in place (grey) or not (blue), so a room that drifted (a failed
+    run, a change by hand, someone taken by another room's formation) still gets fixed."""
+    rooms = game_rooms(plan)
+    seen: dict[str, int] = {}
+    total = {l: sum(1 for r in rooms if r["label"] == l) for l in {r["label"] for r in rooms}}
     out = []
-    for r in game_rooms(plan):
+    for r in rooms:
         row = [c for c in plan["cells"][r["id"]][shift] if c]
-        before = [c for c in plan["cells"][r["id"]][prev] if c]
-        a = {"room": r["id"], "type": r["type"], "label": r["label"], "ops": row, "formation": None}
+        label = r["label"]
+        if total[label] > 1:              # "FAC GOLD #2": tell same-named rooms apart in the log
+            seen[label] = seen.get(label, 0) + 1
+            label = f"{label} #{seen[label]}"
+        a = {"room": r["id"], "type": r["type"], "label": label, "ops": row, "formation": None}
         if r["type"] not in TAPPER_TYPES:
             a["why"] = "done by MAA"
         elif r["skip"]:
@@ -70,8 +76,6 @@ def actions(plan: dict, shift: int) -> list[dict]:
             a["why"] = "empty in this shift - left as it is"
         elif shift >= MAX_FORMATIONS:
             a["why"] = f"the game only keeps {MAX_FORMATIONS} formations"
-        elif n > 1 and prev_done and sorted(row) == sorted(before):
-            a["why"] = f"same people as shift {plan['shifts'][prev]} - skipped"
         else:
             a["formation"] = shift + 1
         out.append(a)
@@ -175,7 +179,7 @@ def run(dev: Device, plan: dict, shift: int, say=print, stopped=lambda: False, d
     """dry=True: look only - report what would be tapped, swap nothing."""
     todo = actions(plan, shift)
     last = max((i for i, a in enumerate(todo) if a["formation"]), default=-1)
-    result = {"swapped": [], "already": [], "missing": [], "skipped": [a["label"] for a in todo if not a["formation"]]}
+    result = {"swapped": [], "already": [], "missing": [], "not_switched": [], "skipped": [a["label"] for a in todo if not a["formation"]]}
     if last < 0:
         say("Formations: nothing changes this shift.")
         return result
@@ -210,6 +214,8 @@ def _walk(dev, todo, last, result, say, stopped, dry) -> None:
             dev.tap(P_NEXT, 1.6)
         n = a["formation"]
         if not n:
+            if a["type"] in TAPPER_TYPES:
+                say(f"Formations: {a['label']} skipped ({a['why']}).")
             continue
         if n == 3:
             dev.swipe((1000, 900), (1000, 300))
@@ -236,7 +242,7 @@ def _walk(dev, todo, last, result, say, stopped, dry) -> None:
                 im = dev.shot()
             if button_state(im, y) != "grey":
                 say(f"Formations: {a['label']} - tapped Formation {n} but it didn't switch.", "WARN")
-                result["missing"].append(a["label"])
+                result["not_switched"].append(a["label"])
                 continue
             say(f"Formations: {a['label']} -> Formation {n}.")
             result["swapped"].append(a["label"])
@@ -277,5 +283,9 @@ def step(plan: dict, shift: int, dry: bool = False) -> dict:
                 + (f", {len(res['missing'])} with no formation saved" if res["missing"] else "") + ".")
             return
         say(f"Formations done: {len(res['swapped'])} swapped, {len(res['already'])} already in place, "
-            f"{len(res['skipped'])} skipped" + (f", {len(res['missing'])} not switched" if res["missing"] else "") + ".")
+            f"{len(res['skipped'])} skipped" + (f", {len(res['missing'])} with no formation saved" if res["missing"] else "") + ".")
+        if res["not_switched"]:
+            # the shift fails, so the whole shift is redone (with a restarted emulator, then
+            # after 15/30/60 min). Rooms already in place just show a grey button next time.
+            raise RuntimeError("these rooms didn't switch: " + ", ".join(res["not_switched"]))
     return {"name": "Formations check" if dry else "Formations", "type": "AddOn", "run": go}
