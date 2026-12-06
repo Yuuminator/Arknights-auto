@@ -4,6 +4,7 @@
     "date": "",
     "items": [
       "Something in the settings...",
+      "Home: the Annihilation tile has a \"Do all\" button that runs every Annihilation run still left this week in one go.",
       "Updates always take effect: when the app's files are updated (Update button, setup file or a git pull), the panel restarts by itself once no job is running, and the window reloads to the new version.",
       "Base formations: rooms with the same people as last shift are now checked in the game too (and fixed if they drifted) instead of skipped. Rooms with the same name show as #1, #2... in the log, and skipped rooms say why.",
       "If a room's formation is tapped but doesn't switch, the whole base shift is redone (with a restarted emulator, then again after 15/30/60 min) instead of being counted as done.",

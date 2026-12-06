@@ -37,6 +37,11 @@
     const s = parts.join(" + ");
     return s[0].toUpperCase() + s.slice(1);
   });
+  // Annihilation tile: every run still left this week, in one go
+  function anniAll() {
+    const left = anni?.left || 0;
+    if (left) startJob({ kind: "farm", stage: "", times: null, extras: ["annihilation"], anni_times: left, no_farm: true });
+  }
   function farm(e) {
     e?.preventDefault();
     const code = stage.trim().toUpperCase();
@@ -247,7 +252,10 @@
       <span class="label">Annihilation this week</span>
       {#if anni}
         <span class="value"><b>{anni.runs}</b><span class="of">/ {anni.max} runs</span>
-          {#if !anni.left}<span class="flag good"><Icon name="check" size={12} /> All done</span>{/if}</span>
+          {#if !anni.left}<span class="flag good"><Icon name="check" size={12} /> All done</span>
+          {:else}<button class="btn sm anni-all" onclick={anniAll}
+                  title="Runs the {anni.left} Annihilation run{anni.left === 1 ? '' : 's'} left this week ({25 * anni.left} sanity{anni.left > 1 ? ', 25 each' : ''}). It stops early if sanity runs out.">
+            <Icon name="play" size={12} /> Do {anni.left === 1 ? "the last one" : `all ${anni.left}`}</button>{/if}</span>
         <div class="anni-bar" class:full={!anni.left} role="meter" aria-label="Annihilation runs this week" aria-valuemin="0"
              aria-valuemax={anni.max} aria-valuenow={anni.runs} aria-valuetext="{anni.runs} of {anni.max} runs, {anni.orundum} of {anni.orundum_cap} Orundum">
           {#each Array(anni.max) as _, i}<i class:on={i < anni.runs}></i>{/each}
@@ -499,6 +507,7 @@
   .cell .value { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-height: 24px; }
   .cell .value b { font-size: 19px; font-weight: 650; color: var(--text); }
   .cell .of { color: var(--muted); font-size: 13px; }
+  .anni-all { margin-left: auto; align-self: center; }
   .status-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 650;
     background: var(--glass-2); color: var(--text); border: 1px solid var(--line); }
   .status-chip.good { background: color-mix(in srgb, var(--meter-good) 16%, transparent); border-color: color-mix(in srgb, var(--meter-good) 35%, transparent); }
