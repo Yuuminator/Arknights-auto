@@ -342,6 +342,52 @@ def apply() -> dict:
             "message": f"Updated to {info['latest']} ({how}). Restarting…"}
 
 
+STARTED_STAMP = ""        # code_stamp() when this panel started (the window reloads when it changes)
+
+
+def code_stamp() -> str:
+    """What the panel's code is right now: the version plus the git commit (if it's a clone).
+    Changes when the files are updated from outside the panel (git pull, the setup file)."""
+    stamp = current_version()
+    if (ROOT / ".git").exists():
+        try:
+            p = _git("rev-parse", "HEAD", timeout=15)
+            if p.returncode == 0:
+                stamp += "@" + p.stdout.strip()
+        except Exception:
+            pass
+    return stamp
+
+
+def watch_for_updates(busy, say, every: float = 30) -> threading.Thread:
+    """[ADD-ON] Restart the panel when its code was updated (git pull, setup file, Update
+    button), so the new version always runs. Waits until no job is running."""
+    global STARTED_STAMP
+    start = STARTED_STAMP = code_stamp()
+
+    def loop():
+        told = False
+        while True:
+            time.sleep(every)
+            try:
+                now = code_stamp()
+                if now == start:
+                    continue
+                if busy():
+                    if not told:
+                        say(f"Update found ({current_version()}). The panel restarts when the current job is done.")
+                        told = True
+                    continue
+                say(f"Updated to {current_version()}. Restarting the panel...")
+                restart_soon(1)
+                return
+            except Exception:
+                pass
+    t = threading.Thread(target=loop, daemon=True, name="update-watch")
+    t.start()
+    return t
+
+
 def restart_soon(delay: float = 1.5, code: int = RESTART_CODE) -> None:
     """Exit after the HTTP reply is sent. start-server.ps1 starts the server again for any
     non-zero exit code; exit code 0 means 'stop'."""

@@ -597,7 +597,7 @@ async def ws(socket_: WebSocket):
 @app.get("/api/version")
 def version():
     from server import updater
-    return {"version": updater.current_version()}
+    return {"version": updater.current_version(), "build": updater.STARTED_STAMP}
 
 
 @app.get("/api/changelog")
@@ -755,6 +755,9 @@ def main():
     updater.ensure_packages(lambda text, level="INFO": runner._say(text, level))
     runner._say(f"Control panel started (port {s['port']}, version {updater.current_version()}).")
     autofarm.start_loop(queue_autofarm, runner._say)
+    st = runner.status
+    updater.watch_for_updates(lambda: bool(st()["current"] or st()["queue"]),
+                              lambda text: runner._say(text))
     try:
         uvicorn.run(app, host=s["host"], port=s["port"], log_level="warning")
     finally:

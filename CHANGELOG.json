@@ -4,17 +4,18 @@
     "date": "",
     "items": [
       "Something in the settings...",
+      "Updates always take effect: when the app's files are updated (Update button, setup file or a git pull), the panel restarts by itself once no job is running, and the window reloads to the new version.",
       "Base formations: rooms with the same people as last shift are now checked in the game too (and fixed if they drifted) instead of skipped. Rooms with the same name show as #1, #2... in the log, and skipped rooms say why.",
       "If a room's formation is tapped but doesn't switch, the whole base shift is redone (with a restarted emulator, then again after 15/30/60 min) instead of being counted as done.",
       "If MuMu freezes or doesn't start, the app now force-closes it and starts it again (up to 3 tries). A base shift that still fails is tried again after 15 min, then 30, then every hour, instead of waiting a whole shift.",
       "Auto-farm can use Sanity Potions: tick \"Use 3 Sanity Potions\" (pick the number) and every run uses exactly that many after your own sanity. Originite Prime is still never used.",
       "Sanity is now also read from the main menu whenever the app opens the game (base shifts, recruitment, rewards...), so the tracker stays right on days you don't farm.",
       "Errors in Recent are now in plain words; the technical text is under \"details\".",
-      "A \"Reconnecting…\" bar shows while the panel restarts (for example after an update), and goes away by itself.",
+      "A \"Reconnectingâ€¦\" bar shows while the panel restarts (for example after an update), and goes away by itself.",
       "Base: if your operators haven't been scanned yet, the operator picker says so and offers to scan them.",
       "The same message no longer pops up several times on top of each other.",
       "Auto-farm also does the daily recruitments (3 by default, before claiming the rewards). Turn it off or change the number on the Auto-farm card.",
-      "\"What's new\" window: after an update the app shows what changed (you can open it again in Settings → Updates).",
+      "\"What's new\" window: after an update the app shows what changed (you can open it again in Settings â†’ Updates).",
       "Only one copy of the app: opening it again brings back the window that's already open (also from the tray).",
       "Smoother buttons: colors fade when you hover or click instead of jumping.",
       "Base: clicking the dark area around the operator picker or the Rooms window closes it.",
@@ -25,7 +26,7 @@
     "version": "2.4.0",
     "date": "2026-12-02",
     "items": [
-      "Update channel in Settings → Updates: Stable (tested) or Testing (newest features first, may have bugs). You can switch back any time."
+      "Update channel in Settings â†’ Updates: Stable (tested) or Testing (newest features first, may have bugs). You can switch back any time."
     ]
   },
   {
@@ -63,7 +64,7 @@
     "version": "2.3.0",
     "date": "2026-12-02",
     "items": [
-      "Official Arknights wallpapers: browse and download them in Settings → Appearance.",
+      "Official Arknights wallpapers: browse and download them in Settings â†’ Appearance.",
       "Settings: \"Always go back to sleep\" after the app woke the PC.",
       "Home: Recent jobs moved next to the command box and shows more jobs."
     ]

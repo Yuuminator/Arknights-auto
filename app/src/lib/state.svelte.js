@@ -226,6 +226,11 @@ function connectWs() {
     if (wsDropped) {
       // the server restarted (update, crash, restart): reload everything we show
       wsDropped = false;
+      // a new version: reload the page itself, so the window runs the new screens too
+      api("/api/version").then((v) => {
+        const was = app.version;
+        if (v && was && (v.version !== was.version || (v.build && was.build && v.build !== was.build))) location.reload();
+      }).catch(() => {});
       refreshStatus().catch(() => {});
       refreshSanity();
       refreshProgress();
