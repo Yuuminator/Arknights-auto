@@ -145,3 +145,34 @@ def test_wake_timers_only_count_when_fully_enabled(monkeypatch, value, allowed):
     out = f"    Current AC Power Setting Index: {value}\n    Current DC Power Setting Index: 0x00000001\n"
     monkeypatch.setattr(sl.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": out})())
     assert sl.wake_timers_allowed() is allowed
+
+
+def test_wake_logging_says_set_woke_and_missed(monkeypatch):
+    said = []
+    monkeypatch.setattr(sl, "schedule_wake", lambda when: True)
+    monkeypatch.setattr(sl, "clear_wake", lambda: None)
+    s = sl.Sleeper()
+    s.log = lambda text, level="INFO": said.append((level, text))
+    now = time.time()
+    s.ensure(now + 3 * 3600, True)
+    assert said[-1][1].startswith("Wake-up set: Windows wakes the PC at")
+    s.ensure(now + 3 * 3600 + 5, True)                # same time: not logged again
+    assert len(said) == 1
+    s.note_resume(s.scheduled + 30)                  # our wake-up woke it
+    assert "woke for the scheduled wake-up" in said[-1][1]
+    s.note_resume(s.scheduled + 2 * 3600)            # PC slept right through it
+    assert said[-1][0] == "WARN" and "never woke it" in said[-1][1]
+    s.scheduled = None
+    s.note_resume(now)                               # you woke it, nothing was set
+    assert "no wake-up was set" in said[-1][1]
+
+
+def test_wake_logging_warns_once_when_the_task_cant_be_set(monkeypatch):
+    said = []
+    monkeypatch.setattr(sl, "schedule_wake", lambda when: False)
+    s = sl.Sleeper()
+    s.log = lambda text, level="INFO": said.append((level, text))
+    t = time.time() + 3 * 3600
+    s.ensure(t, True)
+    s.ensure(t, True)
+    assert len(said) == 1 and said[0][0] == "WARN" and "couldn't set" in said[0][1]

@@ -24,6 +24,7 @@ wake_sources: list = []  # other things the PC should wake for (e.g. auto-farm):
 def attach(runner) -> None:
     global _runner
     _runner = runner
+    SLEEPER.log = lambda text, level="INFO": runner._say(text, level)
     SLEEPER.start_monitor()
     threading.Thread(target=_auto_loop, daemon=True, name="base-auto").start()
 

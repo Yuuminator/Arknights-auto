@@ -4,6 +4,7 @@
     "date": "",
     "items": [
       "Something in the settings...",
+      "Sleep between shifts: the log now says when the app sets Windows' wake-up (\"Wake-up set: Windows wakes the PC at 5:14 PM\"), and after the PC wakes, whether the app woke it, you did, or Windows missed the wake-up. That makes a missed wake-up easy to track down.",
       "Sleep between shifts: the app now warns when Windows' \"Allow wake timers\" is set to \"Important only\". That setting stops Windows from waking the PC for shifts, but the app used to treat it as allowed. Set it to Enable.",
       "Home: the Annihilation tile has a \"Do all\" button that runs every Annihilation run still left this week in one go.",
       "Updates always take effect: when the app's files are updated (Update button, setup file or a git pull), the panel restarts by itself once no job is running, and the window reloads to the new version.",

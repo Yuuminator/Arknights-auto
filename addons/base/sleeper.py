@@ -99,6 +99,13 @@ def sleep_now() -> None:
     ctypes.windll.powrprof.SetSuspendState(False, False, False)
 
 
+def _hm(t: float) -> str:
+    """'5:14 PM', with the day added when it isn't today ('Mon 7:56 AM')."""
+    lt = time.localtime(t)
+    s = time.strftime("%I:%M %p", lt).lstrip("0")
+    return s if time.strftime("%Y%m%d", lt) == time.strftime("%Y%m%d") else time.strftime("%a ", lt) + s
+
+
 # ------------------------------------------------------------------------------ the logic
 class Sleeper:
     def __init__(self):
@@ -108,6 +115,8 @@ class Sleeper:
         self.cancelled = False
         self.counting = False
         self._lock = threading.Lock()
+        self.log = lambda text, level="INFO": None    # set by the panel (writes panel.log)
+        self._failed_for: float | None = None         # don't repeat the same "couldn't set" every minute
 
     # --- resume detection: the clock jumps when the PC wakes from sleep
     def start_monitor(self) -> None:
@@ -127,6 +136,14 @@ class Sleeper:
         self.resumed_at = now
         w = self.scheduled
         self.woke_for = w if (w and abs(now - w) <= RESUME_MATCH) else None
+        if self.woke_for:
+            self.log("Wake-up: the PC woke for the scheduled wake-up (set for " + _hm(w) + ").")
+        elif w and w < now - RESUME_MATCH:
+            self.log("Wake-up: the PC woke at " + _hm(now) + ", but the wake-up set for " + _hm(w)
+                     + " never woke it. Windows missed it (the PC stayed asleep).", "WARN")
+        else:
+            self.log("Wake-up: the PC woke at " + _hm(now) + " (not by the app"
+                     + (", next wake-up " + _hm(w) if w else ", no wake-up was set") + ").")
 
     def woke_by_us(self, now: float | None = None) -> bool:
         now = now or time.time()
@@ -153,10 +170,17 @@ class Sleeper:
             if self.scheduled is not None:
                 clear_wake()
                 self.scheduled = None
+                self.log("Wake-up removed (nothing to wake the PC for).")
             return
         if self.scheduled is None or abs(self.scheduled - want) > 30:
             if schedule_wake(want):
                 self.scheduled = want
+                self._failed_for = None
+                self.log("Wake-up set: Windows wakes the PC at " + _hm(want) + ".")
+            elif self._failed_for != want:
+                self._failed_for = want
+                self.log("Wake-up: couldn't set the Windows wake-up task for " + _hm(want)
+                         + ". The PC won't wake by itself. Retrying every minute.", "WARN")
 
     # --- after a shift: maybe go back to sleep
     def after_shift(self, plan: dict, busy, say, emit) -> None:
