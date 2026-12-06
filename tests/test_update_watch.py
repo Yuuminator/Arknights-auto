@@ -33,3 +33,30 @@ def test_waits_until_the_files_stop_changing(monkeypatch):
     t = updater.watch_for_updates(lambda: False, lambda text: None, every=0)
     t.join(5)
     assert seen == ["restart"]
+
+
+
+def test_runner_stays_busy_until_mumu_is_closed(monkeypatch, tmp_path):
+    """The update restart waited for 'no current job', which is true a moment BEFORE the runner
+    closes MuMu, so the panel restarted in between and MuMu stayed open."""
+    import threading
+    from server.maa import runner as rn
+    monkeypatch.setattr(rn.Runner, "_load_history", lambda self: [])
+    monkeypatch.setattr(rn.Runner, "_save_history", lambda self: None)
+    monkeypatch.setattr(rn, "panel_log", lambda e: None)
+    monkeypatch.setattr(rn.Runner, "_run_job", lambda self, job: setattr(job, "state", "done"))
+    seen, closed = [], threading.Event()
+
+    def close(self, job):
+        seen.append((self.current is None, self.finishing))   # job over, but still "finishing"
+        closed.set()
+    monkeypatch.setattr(rn.Runner, "_maybe_close_emulator", close)
+    r = rn.Runner()
+    r.submit("daily", label="test", source="auto")
+    assert closed.wait(5)
+    assert seen == [(True, True)]
+    for _ in range(100):
+        if not r.finishing:
+            break
+        threading.Event().wait(0.01)
+    assert not r.finishing

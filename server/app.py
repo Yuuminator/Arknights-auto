@@ -756,7 +756,10 @@ def main():
     runner._say(f"Control panel started (port {s['port']}, version {updater.current_version()}).")
     autofarm.start_loop(queue_autofarm, runner._say)
     st = runner.status
-    updater.watch_for_updates(lambda: bool(st()["current"] or st()["queue"]),
+    from addons.base.sleeper import SLEEPER
+    # busy = a job runs/is queued, a finished job is still closing MuMu, or the sleep countdown runs
+    updater.watch_for_updates(lambda: bool(st()["current"] or st()["queue"] or runner.finishing
+                                           or SLEEPER.counting),
                               lambda text: runner._say(text))
     try:
         uvicorn.run(app, host=s["host"], port=s["port"], log_level="warning")

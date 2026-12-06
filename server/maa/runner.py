@@ -136,6 +136,7 @@ class Runner:
         self._ids = itertools.count(1)
         self.queue: deque[Job] = deque()
         self.current: Job | None = None
+        self.finishing = False      # a job just ended; its follow-ups (on_done, closing MuMu) still run
         self.history: deque[Job] = deque(maxlen=HISTORY_MAX)
         self._past = self._load_history()          # finished jobs from before this start
         self.log: deque[dict] = deque(maxlen=400)
@@ -429,6 +430,7 @@ class Runner:
             with self._lock:
                 self.history.appendleft(job)
                 self.current = None
+                self.finishing = True
                 self._proc = None
                 self._save_history()
             if self._retry_if_frozen(job):
@@ -441,7 +443,10 @@ class Runner:
                     self._say(f"Follow-up after '{job.label}' failed: {e}", "ERROR")
             self._emit({"type": "job_done", "job": job.public()})
             self._changed()
-            self._maybe_close_emulator(job)
+            try:
+                self._maybe_close_emulator(job)
+            finally:
+                self.finishing = False
 
     def _maybe_close_emulator(self, job: Job) -> None:
         """[ADD-ON] After an automatic job (auto-farm, base auto-rotate), close MuMu entirely -
