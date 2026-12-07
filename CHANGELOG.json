@@ -4,6 +4,7 @@
     "date": "",
     "items": [
       "Something in the settings...",
+      "Fixed: after Windows woke the PC for an automatic run (like the 3 PM auto-farm), it sometimes fell back asleep before the run started, because Windows sleeps a timer-woken PC again after about 2 minutes. The app now keeps the PC awake from a few minutes before a scheduled run until it starts.",
       "Fixed: MuMu sometimes stayed open after an automatic shift. If an update was waiting, the panel restarted in the second between the shift ending and MuMu closing. It now waits until MuMu is closed (and any sleep countdown is done).",
       "Sleep between shifts: the log now says when the app sets Windows' wake-up (\"Wake-up set: Windows wakes the PC at 5:14 PM\"), and after the PC wakes, whether the app woke it, you did, or Windows missed the wake-up. That makes a missed wake-up easy to track down.",
       "Sleep between shifts: the app now warns when Windows' \"Allow wake timers\" is set to \"Important only\". That setting stops Windows from waking the PC for shifts, but the app used to treat it as allowed. Set it to Enable.",

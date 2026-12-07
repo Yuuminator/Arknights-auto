@@ -364,6 +364,17 @@ def _next_wake(p: dict) -> float | None:
     return min(times) if times else None
 
 
+KEEP_AWAKE_BEFORE = 5 * 60   # hold the PC awake from 5 min before a scheduled run...
+KEEP_AWAKE_AFTER = 10 * 60   # ...until it starts (or at most 10 min late, so it can't stay up forever)
+
+
+def run_due_soon(p: dict, now: float) -> bool:
+    """True when something the app wakes the PC for (base shift, auto-farm) is due within
+    the next few minutes, so the PC must not fall back asleep before the job starts."""
+    w = _next_wake(p)
+    return w is not None and -KEEP_AWAKE_AFTER <= w - now <= KEEP_AWAKE_BEFORE
+
+
 def _sync_wake(p: dict) -> None:
     w = _next_wake(p)
     SLEEPER.ensure(w, w is not None)
@@ -441,7 +452,10 @@ def _auto_loop() -> None:
             p = bp.load()
             # stay awake while auto-rotate is on - unless "sleep between shifts" is on, then
             # only while a job runs (Windows' wake task brings the PC back for each shift)
-            _keep_awake(bool(p["auto"]) and (not p["sleep_between"] or _busy()))
+            # ...and also when a scheduled run is about to start: Windows puts a PC woken by a
+            # timer back to sleep after ~2 min idle, which beat the 2-min-early wake-up.
+            _keep_awake((bool(p["auto"]) and (not p["sleep_between"] or _busy()))
+                        or run_due_soon(p, time.time()))
             _sync_wake(p)
             if not p["auto"] or _runner is None:
                 continue

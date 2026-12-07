@@ -239,6 +239,20 @@ def test_wake_up_only_for_things_that_want_it(monkeypatch):
     assert base_api._next_wake(p) == 1000.0 + 12 * 3600
 
 
+def test_pc_stays_awake_from_the_wake_up_until_the_run_starts(monkeypatch):
+    # Windows wakes the PC 2 min early, then puts it back to sleep after ~2 min idle.
+    # The app must hold it awake in that gap, or the 3 PM auto-farm is missed.
+    p = bp.normalize({**bp.default_plan(), "auto": False})
+    farm = 10_000.0
+    monkeypatch.setattr(base_api, "wake_sources", [lambda: farm])
+    assert base_api.run_due_soon(p, farm - 120)                 # just woke, run in 2 min
+    assert base_api.run_due_soon(p, farm + 30)                  # due, not started yet
+    assert not base_api.run_due_soon(p, farm - 3600)            # an hour away: may sleep
+    assert not base_api.run_due_soon(p, farm + 3600)            # long overdue: don't stay up forever
+    monkeypatch.setattr(base_api, "wake_sources", [lambda: None])
+    assert not base_api.run_due_soon(p, farm)                   # nothing scheduled
+
+
 def test_a_fresh_install_has_shift_lengths(tmp_plan):
     # no plan saved yet (new install): the Base tab still needs every field, e.g. "Shifts: 12 h / ..."
     p = bp.load()
