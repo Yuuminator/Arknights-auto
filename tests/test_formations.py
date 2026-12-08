@@ -256,6 +256,8 @@ def test_drones_go_to_the_picked_factory_and_shards_restock(tmp_path, monkeypatc
     fac3 = extra["rooms"]["manufacture"][2]
     assert fac3["product"] == "Originium Shard" and fac3["autofill"] is False
     assert sum(x != {"skip": True} for rooms in extra["rooms"].values() for x in rooms) == 1
+    # the restock list ends at the last Shard factory: MAA doesn't open the factories after it
+    assert extra["rooms"]["manufacture"][-1] is not None and len(extra["rooms"]["manufacture"]) == 3
     main = bp.infrast_task(p, 1)["params"]
     assert main["replenish"] is False and "Mfg" in main["facility"]          # Mfg for the drones
     kinds = [s["kind"] for s in bp.order_steps(p, 1)]
@@ -264,6 +266,9 @@ def test_drones_go_to_the_picked_factory_and_shards_restock(tmp_path, monkeypatc
     p["fiammetta"][1] = {"target": "char_102_texas", "order": "pre"}
     kinds = [s["kind"] for s in bp.order_steps(p, 1)]
     assert kinds.index("restock") < kinds.index("drones") < kinds.index("fiammetta") < kinds.index("formations")
+    # ...and then MaaCore does that drones visit by itself, so the shift pass doesn't walk every
+    # factory again afterwards (it only tapped through skipped rooms)
+    assert "Mfg" not in bp.infrast_task(p, 1)["params"]["facility"]
 
 
 def test_no_drones_no_shards_means_no_factory_visit():

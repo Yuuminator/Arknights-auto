@@ -78,6 +78,18 @@ def test_recruit_retry_counts_recruits_already_made():
     assert [t["type"] for t in left] == ["StartUp", "Recruit"] and left[1]["params"]["times"] == 13
 
 
+def test_retry_counts_only_maa_tasks_not_our_own_steps():
+    # "Create formations": [tidy (add-on), StartUp, Back to base, make formations (add-on)]
+    tidy, make = {"name": "Tidy up", "type": "AddOn"}, {"name": "Make", "type": "AddOn"}
+    back = {"name": "Back to the base", "type": "Custom", "params": {"task_names": ["InfrastBegin"]}}
+    job = rm.Job(1, "formations", "Create formations", [tidy, tb.start_up(), back, make])
+    r = _runner()
+    feed(r, job, "StartUp Start", "StartUp Completed", "Custom Start", "Custom Completed")
+    left = r.remaining_tasks(job)
+    assert [t["name"] for t in left] == ["Tidy up", "Start game", "Make"]   # back-to-base was done
+    assert r._current_task(job) is back
+
+
 def test_frozen_job_is_retried_once_with_a_restarted_emulator():
     r = _runner()
     subs = []

@@ -312,11 +312,11 @@ class Runner:
 
     @staticmethod
     def _current_task(job: Job) -> dict | None:
-        """The MAA task that's running now (the task list in the order MAA starts them)."""
+        """The MAA task that's running now (the task list in the order MAA starts them).
+        Our own [ADD-ON] steps aren't MAA tasks, so they don't count."""
         i = len(job.task_state) - 1
-        if job.tasks is None or not 0 <= i < len(job.tasks):
-            return None
-        return job.tasks[i]
+        tasks = Runner._maa_tasks(job) if job.tasks is not None else []
+        return tasks[i] if 0 <= i < len(tasks) else None
 
     @staticmethod
     def _with_sanity_read(job: Job, segments: list) -> list:
@@ -327,7 +327,8 @@ class Runner:
         for i, (kind, part) in enumerate(segments):
             if kind == "maa" and part and part[0].get("type") == "StartUp":
                 rest = part[1:]
-                return segments[:i] + [("maa", part[:1]), ("sanity", None)]                     + ([("maa", rest)] if rest else []) + segments[i + 1:]
+                return (segments[:i] + [("maa", part[:1]), ("sanity", None)]
+                        + ([("maa", rest)] if rest else []) + segments[i + 1:])
         return segments
 
     def _read_sanity(self, job: Job) -> None:
@@ -366,7 +367,9 @@ class Runner:
     def _only_optional_failed(self, job: Job) -> bool:
         tasks = self._maa_tasks(job)
         errs = [i for i, s in enumerate(job.task_state) if s == "error"]
-        return bool(errs) and all(i < len(tasks) and task_builders.is_optional(tasks[i]) for i in errs)             and all(s == "done" or i in errs for i, s in enumerate(job.task_state))             and len(job.task_state) >= len(tasks)
+        return (bool(errs) and all(i < len(tasks) and task_builders.is_optional(tasks[i]) for i in errs)
+                and all(s == "done" or i in errs for i, s in enumerate(job.task_state))
+                and len(job.task_state) >= len(tasks))
 
     @staticmethod
     def remaining_tasks(job: Job) -> list[dict] | None:
@@ -375,7 +378,12 @@ class Runner:
         if job.tasks is None:
             return None
         left = []
-        for i, t in enumerate(job.tasks):
+        i = -1                       # index among MAA tasks only (task_state has no add-on steps)
+        for t in job.tasks:
+            if t.get("type") == "AddOn":
+                left.append(t)       # our own steps look at the screen first, so redoing them is safe
+                continue
+            i += 1
             state = job.task_state[i] if i < len(job.task_state) else "todo"
             if t.get("type") == "StartUp":
                 left.append(t)

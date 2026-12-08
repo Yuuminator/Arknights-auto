@@ -264,6 +264,15 @@ def _restock_room(plan: dict, r: dict, s: int) -> dict:
     return {"operators": ops, "sort": True, "autofill": False, "product": "Originium Shard"}
 
 
+def _trim(rooms: list[dict]) -> list[dict]:
+    """Drop the skipped rooms at the end of a list: MaaCore stops at the end of the list
+    instead of opening each of those rooms just to skip it (e.g. Gold factories in the
+    restock pass). Keeps at least one entry."""
+    while len(rooms) > 1 and rooms[-1] == {"skip": True}:
+        rooms = rooms[:-1]
+    return rooms
+
+
 def export_maa(plan: dict | None = None) -> Path:
     plan = normalize(plan or load())
     plans = []
@@ -295,7 +304,7 @@ def export_maa(plan: dict | None = None) -> Path:
         for t in FAC_ORDER:
             same = [r for r in plan["rooms"] if r["type"] == t]
             if same:
-                rooms[ROOM_TYPES[t][0]] = [_restock_room(plan, r, s_) for r in same]
+                rooms[ROOM_TYPES[t][0]] = _trim([_restock_room(plan, r, s_) for r in same])
         plans.append({"name": f"Shift {label} - restock", "description": "Restock Originium Shard materials only",
                       "rooms": rooms, "Fiammetta": {"enable": False}, "drones": {"enable": False}})
     doc = {"title": "My rotation", "description": "Exported by Arknights Auto Daily", "plans": plans}
@@ -469,13 +478,15 @@ def infrast_task(plan: dict, shift: int) -> dict:
         from .formations import TAPPER_TYPES
         tapped = {ROOM_TYPES[t][1] for t in TAPPER_TYPES}
         facility = [f for f in facility if f not in tapped]  # those rooms switch by formation
-    # MAA still has to walk through the factories / trading posts to restock or use drones
-    # (rooms marked skip keep their operators; only restock + drones happen there)
+    # MAA has to walk the factories / trading posts to use the drones (rooms marked skip keep
+    # their operators). Not when Fiammetta goes first: then MaaCore already makes its own quick
+    # drones-only visit at the start, and walking every factory again did nothing but tap.
     d = drones(plan)
-    if d and d["type"] == "manufacture" and "Mfg" not in facility:
-        facility.append("Mfg")
-    if d and d["type"] == "trading" and "Trade" not in facility:
-        facility.append("Trade")
+    if d and not _drones_first(plan, shift):
+        if d["type"] == "manufacture" and "Mfg" not in facility:
+            facility.append("Mfg")
+        if d["type"] == "trading" and "Trade" not in facility:
+            facility.append("Trade")
     facility.sort(key=lambda f: [ROOM_TYPES[t][1] for t in FAC_ORDER].index(f))
     return {"name": f"Base shift {plan['shifts'][shift]}", "type": "Infrast", "params": {
         "mode": 10000,

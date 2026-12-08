@@ -12,6 +12,7 @@ Rooms the plan keeps the same as the shift before are not even looked at.
 """
 from __future__ import annotations
 
+import functools
 import io
 import subprocess
 import time
@@ -121,8 +122,13 @@ class Device:
 
 
 # ------------------------------------------------------------------------------ screen checks
+@functools.lru_cache(maxsize=None)
+def _ref(name: str) -> Image.Image:
+    return Image.open(SCREENS / name).convert("RGB")
+
+
 def looks_like(im: Image.Image, region: tuple, ref: str, limit: float = 22) -> bool:
-    want = Image.open(SCREENS / ref).convert("RGB")
+    want = _ref(ref)
     got = im.crop(region)
     diff = ImageStat.Stat(ImageChops.difference(got, want)).mean
     return sum(diff) / 3 < limit
