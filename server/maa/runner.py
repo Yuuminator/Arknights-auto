@@ -516,10 +516,15 @@ class Runner:
     def _ad_watcher(self, st):
         """[ADD-ON] Taps the X on ads some setups draw over the game, for the whole job."""
         from addons.base.formations import Device
-        from addons.emulator.ads import Watcher
+        from addons.emulator.ads import Watcher, block_overlays
         if not getattr(st, "adb_address", None):
             return Watcher(None)                   # nothing to watch (never started)
-        return Watcher(Device(st.adb_path or "adb", st.adb_address), say=self._say).start()
+        dev = Device(st.adb_path or "adb", st.adb_address)
+        try:
+            block_overlays(dev, say=self._say)     # stops MuMu's store ads at the source
+        except Exception as e:
+            self._say(f"Couldn't check MuMu's ad apps ({e}).", "WARN")
+        return Watcher(dev, say=self._say).start()  # and taps X on any ad that still shows
 
     def _run_steps(self, job: Job) -> None:
         # [MAA] resources

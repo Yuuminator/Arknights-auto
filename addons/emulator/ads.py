@@ -68,6 +68,38 @@ def has_x(im: "Image.Image", xy: tuple[int, int]) -> bool:
             and all(_peak(g, x, y, min) < 100 for x, y in sides))
 
 
+# MuMu's own apps that draw the ads: its app store puts an ad for another game over whatever
+# runs, a few seconds after the emulator starts. Taking away their "Display over other apps"
+# permission hides it (the same fix botdaddy.app uses). The store itself stays installed: it
+# also does sign-in and downloads.
+AD_APPS = ("com.mumu.store", "com.mumu.launcher")
+AD_PREFIXES = ("com.mumu.", "com.netease.mumu")
+
+
+def ad_apps(installed: list[str]) -> list[str]:
+    return [p for p in installed if p in AD_APPS or p.startswith(AD_PREFIXES)]
+
+
+def block_overlays(device, say=print) -> list[str]:
+    """Turn off 'Display over other apps' for MuMu's ad apps. Returns the apps changed now
+    (empty when it was already off, or MuMu has none of them). Safe to run every job."""
+    sh = lambda cmd: device._adb("shell", cmd).decode(errors="replace")
+    listed = [l.split(":", 1)[1].strip() for l in sh("pm list packages").splitlines()
+              if l.startswith("package:")]
+    # MuMu hides its store from `pm list packages`, so ask for the known ones by name too
+    known = [p for p in AD_APPS if p not in listed and "package:" in sh(f"pm path {p} 2>/dev/null; true")]
+    changed = []
+    for p in ad_apps(listed) + known:
+        if "ignore" in sh(f"cmd appops get {p} SYSTEM_ALERT_WINDOW"):
+            continue
+        sh(f"cmd appops set {p} SYSTEM_ALERT_WINDOW ignore")
+        changed.append(p)
+    if changed:
+        say("Turned off 'Display over other apps' for MuMu's " + ", ".join(changed)
+            + " - that's what draws ads over the game.", "WARN")
+    return changed
+
+
 class Watcher:
     """Background check while a job runs. `device` needs shot() and tap() (formations.Device)."""
 
@@ -81,6 +113,14 @@ class Watcher:
         xy = find_close(self.device.shot())
         if not xy:
             return False
+        if not self.closed:
+            # first ad seen: take the permission away again (hides it at once), then look again
+            try:
+                if block_overlays(self.device, self.say) and not find_close(self.device.shot()):
+                    self.closed += 1
+                    return True
+            except Exception:
+                pass
         self.device.tap(xy, wait=1.0)
         self.closed += 1
         if self.closed == 1:
