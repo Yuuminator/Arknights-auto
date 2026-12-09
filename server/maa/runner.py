@@ -507,7 +507,21 @@ class Runner:
         if self._stop_requested:
             job.state = "stopped"
             return
+        watcher = self._ad_watcher(st)
+        try:
+            self._run_steps(job)
+        finally:
+            watcher.stop()
 
+    def _ad_watcher(self, st):
+        """[ADD-ON] Taps the X on ads some setups draw over the game, for the whole job."""
+        from addons.base.formations import Device
+        from addons.emulator.ads import Watcher
+        if not getattr(st, "adb_address", None):
+            return Watcher(None)                   # nothing to watch (never started)
+        return Watcher(Device(st.adb_path or "adb", st.adb_address), say=self._say).start()
+
+    def _run_steps(self, job: Job) -> None:
         # [MAA] resources
         job.step = "Updating MAA data"
         self._changed()

@@ -4,6 +4,7 @@
     "date": "",
     "items": [
       "Something in the settings...",
+      "If an ad pops up over the game (some emulator setups show them, Arknights itself has none), the app now taps its X so the job can carry on. It says so in the log the first time.",
       "Base shifts are faster and tap less: when Fiammetta goes first, MAA no longer walks through every factory a second time at the end (it had already used the drones), and the Shard restock pass stops at the last Shard factory instead of opening the Gold ones too. (MAA still taps each room twice on purpose, so it never puts operators in the wrong room.)",
       "Fixed: after Windows woke the PC for an automatic run (like the 3 PM auto-farm), it sometimes fell back asleep before the run started, because Windows sleeps a timer-woken PC again after about 2 minutes. The app now keeps the PC awake from a few minutes before a scheduled run until it starts.",
       "Fixed: MuMu sometimes stayed open after an automatic shift. If an update was waiting, the panel restarted in the second between the shift ending and MuMu closing. It now waits until MuMu is closed (and any sleep countdown is done).",
