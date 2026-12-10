@@ -388,6 +388,7 @@
           {/if}
         </div>
         <div class="also">
+          <label class="toggle" title="Before the stage: the Annihilation runs still missing this week (up to 5 for the 1800 Orundum, 25 sanity each). Uses the game's auto-deploy, so clear the current map with 400 kills by hand once."><input type="checkbox" checked={af.anni} onchange={(e) => saveAf({ anni: e.currentTarget.checked })} /> Annihilation</label>
           <label class="toggle" title="After farming: visit friends for credits, then shop"><input type="checkbox" checked={af.mall} onchange={(e) => saveAf({ mall: e.currentTarget.checked })} /> Credit store</label>
           <label class="toggle" title="At the end: daily + weekly mission rewards and mail"><input type="checkbox" checked={af.award} onchange={(e) => saveAf({ award: e.currentTarget.checked })} /> Daily & weekly rewards</label>
           <label class="toggle" title="First thing, before farming: recruitments with the best tags (5★ when possible; Top Operator slots are left for you). The daily mission wants 3.">
@@ -419,7 +420,7 @@
         {/if}
         {#if afMsg}<p class="small bad">{afMsg}</p>{/if}
         <p class="muted small">{af.enabled
-          ? `Next: ${afNext}. ${af.recruit ? `Recruits ${af.recruit_times}×, then farms` : "Farms"} ${af.stage} until sanity runs out${af.potions_on ? `, then uses ${af.potions} Sanity Potion${af.potions === 1 ? "" : "s"}` : app.settings.use_potions ? ` (up to ${app.settings.potion_max} potions)` : ""}. If the PC is off then, it runs when the app starts later that day.`
+          ? `Next: ${afNext}. ${[af.recruit && `recruits ${af.recruit_times}×`, af.anni && "does this week's missing Annihilation runs", "farms"].filter(Boolean).join(", then ").replace(/^./, (c) => c.toUpperCase())} ${af.stage} until sanity runs out${af.potions_on ? `, then uses ${af.potions} Sanity Potion${af.potions === 1 ? "" : "s"}` : app.settings.use_potions ? ` (up to ${app.settings.potion_max} potions)` : ""}. If the PC is off then, it runs when the app starts later that day.`
           : "Off. Pick a stage and a time, then turn it on."}</p>
       {:else}<p class="muted small">…</p>{/if}
     </section>

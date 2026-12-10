@@ -28,6 +28,7 @@ DEFAULTS = {
     "recruit": True,          # recruitments first (the daily mission wants 3)
     "recruit_times": 3,
     "recruit_expedite": False,  # use Expedited Plans when the slots are still busy
+    "anni": False,            # Annihilation first, until this week's Orundum is all collected
     "potions_on": False,      # use Sanity Potions every run (never Originite Prime)
     "potions": 3,             # ...exactly this many: it farms the sanity you have, then uses them one by one
     "sleep": False,           # Windows wakes the PC for it; afterwards it sleeps again if unused
@@ -67,7 +68,7 @@ def update(changes: dict, now: datetime | None = None) -> dict:
     now = now or datetime.now()
     s = get()
     before = (s["enabled"], s["time"])
-    for k in ("enabled", "mall", "award", "sleep", "recruit", "recruit_expedite", "potions_on"):
+    for k in ("enabled", "mall", "award", "sleep", "recruit", "recruit_expedite", "potions_on", "anni"):
         if changes.get(k) is not None:
             s[k] = bool(changes[k])
     if changes.get("time") is not None:

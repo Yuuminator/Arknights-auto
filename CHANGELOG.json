@@ -4,6 +4,7 @@
     "date": "",
     "items": [
       "Something in the settings...",
+      "Auto-farm can do Annihilation too: tick 'Annihilation' on the Auto-farm card and each run first does the Annihilation runs still missing this week (up to 5, for the 1800 Orundum), then farms your stage. Once the week is done it skips it until Monday's reset.",
       "Fixed: the sanity read from the main menu could be way off (the game showed 45, the app 9). The '+' button next to the number was sometimes read as its own number, and the app took that one.",
       "Stops MuMu's own ads at the source: at the start of every job the app turns off 'Display over other apps' for MuMu's app store (com.mumu.store), which is what draws ads for other games over Arknights. MuMu hides that app from Android's Apps list, which is why the setting couldn't be found by hand.",
       "If an ad pops up over the game (some emulator setups show them, Arknights itself has none), the app now taps its X so the job can carry on. It says so in the log the first time.",

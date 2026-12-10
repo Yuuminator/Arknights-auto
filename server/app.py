@@ -22,7 +22,7 @@ from addons.emulator.mumu import EmulatorError
 from addons.planner.api import router as planner_router
 from addons.planner.api import replan, saved
 from addons.planner.inventory import info as inventory_info
-from server import auth, autofarm, settings, wallpapers
+from server import auth, autofarm, progress, settings, wallpapers
 from server.commands import parse, parse_many
 from server.maa import events
 from server.maa import tasks as task_builders
@@ -354,6 +354,7 @@ class AutoFarmBody(BaseModel):
     recruit_expedite: bool | None = None
     potions_on: bool | None = None
     potions: int | None = None
+    anni: bool | None = None
     sleep: bool | None = None
     sleep_idle_minutes: int | None = None
 
@@ -367,6 +368,13 @@ def queue_autofarm(s: dict) -> dict:
     # off = the general Sanity Potions setting from the Farm card
     pots = int(s.get("potions") or 0) if s.get("potions_on") else settings.potions_for_job()
     label, tasks = task_builders.farm_with_extras(s["stage"], None, pots, extras)
+    left = progress.summary()["annihilation"]["left"] if s.get("anni") else 0
+    if left:
+        # Annihilation before the stage: the weekly Orundum is worth the sanity most. Only the
+        # runs still missing this week (Mon 04:00 reset), so it's usually all on the first day.
+        # No potions here: the potion setting is for the stage farming after it.
+        tasks.insert(1, task_builders.annihilation(left, 0))
+        label = f"Annihilation ×{left} + {label}"
     if s.get("recruit", True):
         # recruitments right after the game opens: they don't need sanity, and they're done
         # before the rewards are claimed, so the daily "recruit" mission counts

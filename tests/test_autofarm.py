@@ -117,3 +117,27 @@ def test_auto_farm_uses_its_own_potion_count(monkeypatch):
     fight = next(t for t in seen["task_list"] if t["type"] == "Fight")
     assert fight["params"]["medicine"] == 0                                   # back to the Farm card setting
     assert autofarm.update({"potions": 500})["potions"] == 99
+
+
+def test_annihilation_first_only_the_runs_missing_this_week(monkeypatch):
+    from server import app as app_mod
+    seen = {}
+    monkeypatch.setattr(app_mod.runner, "submit", lambda *a, **k: seen.update(k) or type(
+        "J", (), {"public": lambda self: {}})())
+    left = {"n": 3}
+    monkeypatch.setattr(app_mod.progress, "summary", lambda: {"annihilation": {"left": left["n"]}})
+    s = autofarm.update({"stage": "1-7", "anni": True, "potions_on": True, "potions": 2})
+    app_mod.queue_autofarm(s)
+    tasks = seen["task_list"]
+    assert [t["type"] for t in tasks] == ["StartUp", "Recruit", "Fight", "Fight", "Mall", "Award", "Award"]
+    anni, farm = tasks[2]["params"], tasks[3]["params"]
+    assert anni["stage"] == "Annihilation" and anni["times"] == 3 and anni["medicine"] == 0
+    assert farm["stage"] == "1-7" and farm["medicine"] == 2              # potions only for the stage
+    assert "Annihilation ×3" in seen["label"]
+    left["n"] = 0                                                         # week done: no Annihilation
+    app_mod.queue_autofarm(s)
+    assert not any(t["params"].get("stage") == "Annihilation" for t in seen["task_list"] if t["type"] == "Fight")
+    s = autofarm.update({"anni": False})
+    left["n"] = 5
+    app_mod.queue_autofarm(s)
+    assert not any(t["params"].get("stage") == "Annihilation" for t in seen["task_list"] if t["type"] == "Fight")
