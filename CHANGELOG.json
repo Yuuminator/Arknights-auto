@@ -4,6 +4,7 @@
     "date": "",
     "items": [
       "Something in the settings...",
+      "Fixed: the sanity read from the main menu could be way off (the game showed 45, the app 9). The '+' button next to the number was sometimes read as its own number, and the app took that one.",
       "Stops MuMu's own ads at the source: at the start of every job the app turns off 'Display over other apps' for MuMu's app store (com.mumu.store), which is what draws ads for other games over Arknights. MuMu hides that app from Android's Apps list, which is why the setting couldn't be found by hand.",
       "If an ad pops up over the game (some emulator setups show them, Arknights itself has none), the app now taps its X so the job can carry on. It says so in the log the first time.",
       "Base shifts are faster and tap less: when Fiammetta goes first, MAA no longer walks through every factory a second time at the end (it had already used the drones), and the Shard restock pass stops at the last Shard factory instead of opening the Gold ones too. (MAA still taps each room twice on purpose, so it never puts operators in the wrong room.)",

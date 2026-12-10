@@ -31,7 +31,10 @@ def parse(text: str) -> tuple[int, int] | None:
     nums = [n for n in re.findall(r"\d+", before)]
     if not nums or not 50 <= mx <= 400:
         return None
-    cur = nums[0]
+    # The "+" button left of the number is sometimes read as its own digit ("9 45", "0 45"),
+    # and stray marks can add a short one after it ("45 1"). The sanity number is the
+    # longest; on a tie it's the later one (the "+" is always on the left).
+    cur = max(reversed(nums), key=len)
     # the "+" next to the number is sometimes read as a digit: drop leading digits until it fits
     while len(cur) > 1 and int(cur) > mx * 4:
         cur = cur[1:]

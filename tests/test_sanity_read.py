@@ -8,6 +8,12 @@ def test_parse_main_menu_text():
     assert sr.parse("+ 98\nSanity / 135") == (98, 135)
     assert sr.parse("4115\nSanity /210") == (115, 210)          # the "+" read as a digit
     assert sr.parse("312\nSanity /210") == (312, 210)           # over max after potions: fine
+    # his game showed 45, the app 9: the "+" was read as a separate number in front
+    assert sr.parse("9 45\nSanity /210") == (45, 210)
+    assert sr.parse("0 45\nsanity /210") == (45, 210)           # Windows OCR on his screenshot
+    assert sr.parse("e 45\nsanity /210") == (45, 210)
+    assert sr.parse("45 1\nsanity/210") == (45, 210)            # a stray mark after it
+    assert sr.parse("0 5\nSanity /210") == (5, 210)             # single digit: the later one
     assert sr.parse("Terminal 16-1") is None                     # not the sanity box
     assert sr.parse("Sanity") is None and sr.parse("") is None
 
