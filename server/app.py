@@ -364,9 +364,10 @@ def queue_autofarm(s: dict) -> dict:
     credit store and rewards if ticked. Afterwards the PC may go back to sleep (Base tab
     "Sleep between shifts")."""
     extras = [k for k in ("mall", "award") if s.get(k)]
-    # its own potion setting: use exactly that many every run (farming until out uses them all);
-    # off = the general Sanity Potions setting from the Farm card
-    pots = int(s.get("potions") or 0) if s.get("potions_on") else settings.potions_for_job()
+    # only its own potion setting: use exactly that many every run (farming until out uses them
+    # all); off = no potions at all. (The Farm card's Sanity Potions switch is for jobs you start
+    # yourself - it used to leak in here and an unticked auto-farm still used potions.)
+    pots = int(s.get("potions") or 0) if s.get("potions_on") else 0
     label, tasks = task_builders.farm_with_extras(s["stage"], None, pots, extras)
     left = progress.summary()["annihilation"]["left"] if s.get("anni") else 0
     if left:

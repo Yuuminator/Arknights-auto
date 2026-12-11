@@ -420,7 +420,7 @@
         {/if}
         {#if afMsg}<p class="small bad">{afMsg}</p>{/if}
         <p class="muted small">{af.enabled
-          ? `Next: ${afNext}. ${[af.recruit && `recruits ${af.recruit_times}×`, af.anni && "does this week's missing Annihilation runs", "farms"].filter(Boolean).join(", then ").replace(/^./, (c) => c.toUpperCase())} ${af.stage} until sanity runs out${af.potions_on ? `, then uses ${af.potions} Sanity Potion${af.potions === 1 ? "" : "s"}` : app.settings.use_potions ? ` (up to ${app.settings.potion_max} potions)` : ""}. If the PC is off then, it runs when the app starts later that day.`
+          ? `Next: ${afNext}. ${[af.recruit && `recruits ${af.recruit_times}×`, af.anni && "does this week's missing Annihilation runs", "farms"].filter(Boolean).join(", then ").replace(/^./, (c) => c.toUpperCase())} ${af.stage} until sanity runs out${af.potions_on ? `, then uses ${af.potions} Sanity Potion${af.potions === 1 ? "" : "s"}` : " (no Sanity Potions)"}. If the PC is off then, it runs when the app starts later that day.`
           : "Off. Pick a stage and a time, then turn it on."}</p>
       {:else}<p class="muted small">…</p>{/if}
     </section>

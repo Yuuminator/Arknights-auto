@@ -107,7 +107,7 @@ def test_auto_farm_uses_its_own_potion_count(monkeypatch):
     seen = {}
     monkeypatch.setattr(app_mod.runner, "submit", lambda *a, **k: seen.update(k) or type(
         "J", (), {"public": lambda self: {}})())
-    monkeypatch.setattr(app_mod.settings, "potions_for_job", lambda: 0)     # Farm card setting off
+    monkeypatch.setattr(app_mod.settings, "potions_for_job", lambda: 5)     # Farm card potions ON
     s = autofarm.update({"stage": "CF-8", "potions_on": True, "potions": 3, "recruit": False})
     app_mod.queue_autofarm(s)
     fight = next(t for t in seen["task_list"] if t["type"] == "Fight")
@@ -115,7 +115,7 @@ def test_auto_farm_uses_its_own_potion_count(monkeypatch):
     s = autofarm.update({"potions_on": False})
     app_mod.queue_autofarm(s)
     fight = next(t for t in seen["task_list"] if t["type"] == "Fight")
-    assert fight["params"]["medicine"] == 0                                   # back to the Farm card setting
+    assert fight["params"]["medicine"] == 0          # unticked = none, whatever the Farm card says
     assert autofarm.update({"potions": 500})["potions"] == 99
 
 
