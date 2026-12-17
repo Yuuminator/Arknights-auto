@@ -10,5 +10,6 @@ def _no_real_panel_log(tmp_path, monkeypatch):
     monkeypatch.setattr(runner_mod, "LOG_DIR", tmp_path / "logs")
     monkeypatch.setattr(progress, "FILE", tmp_path / "progress.json")
     monkeypatch.setattr(runner_mod, "HISTORY_FILE", tmp_path / "jobs.json")
+    monkeypatch.setattr(runner_mod, "RECRUIT_FILE", tmp_path / "recruit.json")
     monkeypatch.setattr(autofarm, "FILE", tmp_path / "autofarm.json")
     monkeypatch.setattr(settings, "FILE", tmp_path / "settings.json")
