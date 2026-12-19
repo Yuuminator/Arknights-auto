@@ -32,6 +32,7 @@ export const app = $state({
   wall: "",
   version: null,
   update: null,
+  maaUpdate: null,        // { current, latest, available, ask, updating }: new version of MAA itself
   sleepUntil: 0,          // "going to sleep" countdown end (ms), 0 = none
   cursed: ls.get("ak.cursed", false),   // easter egg: lost the staring contest (red/black theme)
   staring: false,                       // the staring-contest video is playing full screen
@@ -187,6 +188,15 @@ export async function checkUpdate(manual = false) {
   } catch (e) { if (manual) toast(e.message, "bad"); }
 }
 
+export async function refreshMaaUpdate() {
+  try { app.maaUpdate = await api("/api/maa-update"); } catch { /* keep old */ }
+}
+// what: "install" | "later" | "check"
+export async function maaUpdate(what) {
+  try { app.maaUpdate = await api(`/api/maa-update/${what}`, {}); return true; }
+  catch (e) { toast(e.message, "bad"); return false; }
+}
+
 export async function boot() {
   app.me = await api("/api/me");
   if (!app.me.authed) {
@@ -207,6 +217,7 @@ export async function boot() {
   refreshSanity();
   refreshProgress();
   refreshMyWalls();
+  refreshMaaUpdate();
   checkWhatsNew();
   app.ready = true;
   connectWs();
@@ -234,6 +245,7 @@ function connectWs() {
       refreshStatus().catch(() => {});
       refreshSanity();
       refreshProgress();
+      refreshMaaUpdate();
       for (const k of Object.keys(app.tick)) app.tick[k]++;
     }
   };
@@ -249,6 +261,7 @@ function connectWs() {
       case "plan_updated": case "plan_done": app.tick.plan++; break;
       case "base": app.tick.base++; break;
       case "autofarm": app.tick.autofarm++; break;
+      case "maa_update": refreshMaaUpdate(); break;
       case "recruit": app.tick.recruit++; break;
       case "sanity": refreshSanity(); break;
       case "progress": refreshProgress(); break;
@@ -259,6 +272,7 @@ function connectWs() {
         const why = j.message && j.message !== "Finished" ? friendly(j.message).text : "";
         toast(`${j.label}: ${j.state}${why ? ` (${why})` : ""}`, j.state === "done" ? "good" : "bad");
         refreshEmulator();
+        if (j.kind === "maaupdate") refreshMaaUpdate();
         break;
       }
       case "task_error":

@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { app, boot, applyTheme, pickWallpaper, cycleTheme, stopAll, endStare, cancelStare } from "./lib/state.svelte.js";
+  import { app, boot, applyTheme, pickWallpaper, cycleTheme, stopAll, maaUpdate, endStare, cancelStare } from "./lib/state.svelte.js";
   import { api } from "./lib/api.js";
   import Icon from "./lib/Icon.svelte";
   import ConfirmDialog from "./lib/ConfirmDialog.svelte";
@@ -168,6 +168,17 @@
       </header>
 
       <div class="content">
+        {#if app.ready && app.me.local && app.maaUpdate?.ask && !app.maaUpdate.updating}
+          <div class="card maa-ask" role="status">
+            <Icon name="download" size={18} />
+            <p><b>MAA {app.maaUpdate.latest} is available.</b> You have {app.maaUpdate.current}. Update now?
+              <span class="muted small">About 280 MB. Jobs wait until it's done.</span></p>
+            <div class="row">
+              <button class="btn primary sm" onclick={() => maaUpdate("install")}>Update MAA</button>
+              <button class="btn sm" title="Asks again in 12 hours" onclick={() => maaUpdate("later")}>Not now</button>
+            </div>
+          </div>
+        {/if}
         {#if bootErr}
           <div class="card"><p class="note bad">{bootErr}</p></div>
         {:else if !app.ready}
@@ -255,6 +266,9 @@
   .pill.job .step { color: var(--accent); overflow: hidden; text-overflow: ellipsis; }
   .content { flex: 1; overflow: auto; padding: 0 18px 18px; }
   .loading { padding: 40px; text-align: center; }
+  .maa-ask { display: flex; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: var(--gap);
+    border-color: color-mix(in srgb, var(--maa) 55%, var(--line-2)); }
+  .maa-ask p { margin: 0; flex: 1 1 260px; }
 
   .login { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
   .login-box { width: min(340px, 100%); text-align: center; gap: 12px; }

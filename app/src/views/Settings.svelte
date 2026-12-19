@@ -1,5 +1,5 @@
 <script>
-  import { app, setTheme, pickWallpaper, saveLooks, checkUpdate, toast, savedPref, saveSettings,
+  import { app, setTheme, pickWallpaper, saveLooks, checkUpdate, toast, savedPref, saveSettings, maaUpdate,
            setWallpaper, setMyWalls, askConfirm, openWhatsNew, startStare, liftCurse } from "../lib/state.svelte.js";
   import { api } from "../lib/api.js";
   import Icon from "../lib/Icon.svelte";
@@ -26,7 +26,7 @@
     catch (e) { toast(e.message, "bad"); }
     switchingChan = false;
   }
-  async function check() { checking = true; await checkUpdate(true); checking = false; }
+  async function check() { checking = true; await Promise.all([checkUpdate(true), maaUpdate("check")]); checking = false; }
   async function saveRepo() {
     try { await api("/api/update/repo", { repo: repo.trim() }); toast("Saved.", "good"); await check(); }
     catch (e) { toast(e.message, "bad"); }
@@ -193,11 +193,20 @@
         <button class="btn primary" onclick={update} disabled={updating}><Icon name="download" size={14} /> {updating ? "Updating…" : app.update.switching ? `Switch to ${chan === "testing" ? "Testing" : "Stable"} v${app.update.latest}` : `Update to v${app.update.latest}`}</button>
       {/if}
     </div>
+    {#if app.maaUpdate?.current}
+      <div class="row wrap">
+        <span class="small"><b>MAA {app.maaUpdate.current}</b>
+          <span class="muted">{app.maaUpdate.updating ? "updating…" : app.maaUpdate.available ? `version ${app.maaUpdate.latest} is available` : app.maaUpdate.latest ? "newest version" : ""}</span></span>
+        {#if app.maaUpdate.available && app.me.local}
+          <button class="btn sm" disabled={app.maaUpdate.updating} onclick={() => maaUpdate("install")}>{app.maaUpdate.updating ? "Updating…" : `Update MAA to ${app.maaUpdate.latest}`}</button>
+        {/if}
+      </div>
+    {/if}
     {#if app.me.local}
       <label class="field">GitHub repository the updates come from (owner/name)
         <div class="row"><input class="grow" placeholder="e.g. yourname/arknights-auto-daily" bind:value={repo} /><button class="btn" onclick={saveRepo}>Save</button></div>
       </label>
-      <p class="muted small">Updating keeps your settings, base plan, planner data and logs. MAA updates its own stage data before every job.</p>
+      <p class="muted small">Updating keeps your settings, base plan, planner data and logs. The app looks for a new MAA version every 12 hours and asks before installing it.</p>
     {/if}
   </section>
 

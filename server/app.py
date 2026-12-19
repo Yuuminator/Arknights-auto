@@ -24,7 +24,7 @@ from addons.planner.api import replan, saved
 from addons.planner.inventory import info as inventory_info
 from server import auth, autofarm, progress, settings, wallpapers
 from server.commands import parse, parse_many
-from server.maa import events
+from server.maa import core_update, events
 from server.maa import tasks as task_builders
 from server.maa.runner import get_runner
 
@@ -674,6 +674,41 @@ async def update_apply(request: Request):
         raise HTTPException(500, f"Update failed: {e}")
 
 
+# ---- MAA itself: the app asks, a yes queues the update as a job
+@app.get("/api/maa-update")
+def maa_update_info():
+    return {**core_update.info(), "updating": core_update.KIND in runner.active_kinds()}
+
+
+def _pc_only(request: Request) -> None:
+    if not _client(request)[1]:
+        raise HTTPException(403, "Updates can only be installed from the PC.")
+
+
+@app.post("/api/maa-update/check")
+def maa_update_check():
+    if not core_update.check(force=True):
+        raise HTTPException(502, "Couldn't check for a new MAA version. Check your internet connection.")
+    return maa_update_info()
+
+
+@app.post("/api/maa-update/install")
+def maa_update_install(request: Request):
+    _pc_only(request)
+    if core_update.KIND not in runner.active_kinds():
+        runner.submit(core_update.KIND, label=f"Update MAA to {core_update.info()['latest'] or 'the newest version'}",
+                      task_list=[])
+    return maa_update_info()
+
+
+@app.post("/api/maa-update/later")
+def maa_update_later(request: Request):
+    _pc_only(request)
+    core_update.not_now()
+    runner._emit({"type": "maa_update"})
+    return maa_update_info()
+
+
 @app.post("/api/shutdown")
 def shutdown(request: Request):
     """Stop the background server (exit code 0, so start-server.ps1 doesn't restart it)."""
@@ -764,6 +799,7 @@ def main():
     updater.ensure_packages(lambda text, level="INFO": runner._say(text, level))
     runner._say(f"Control panel started (port {s['port']}, version {updater.current_version()}).")
     autofarm.start_loop(queue_autofarm, runner._say)
+    core_update.start_loop(runner._emit, runner._say)
     st = runner.status
     from addons.base.sleeper import SLEEPER
     # busy = a job runs/is queued, a finished job is still closing MuMu, or the sleep countdown runs

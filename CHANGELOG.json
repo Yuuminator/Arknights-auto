@@ -1,5 +1,14 @@
 [
   {
+    "version": "2.4.2",
+    "date": "2026-12-19",
+    "items": [
+      "New MAA versions: every 12 hours the app looks for one and asks if you want to install it (Update MAA / Not now). Nothing is installed without asking. Say yes to 6.23.5 or newer: it supports the game's new multi-run list, so farming runs up to ×10 at a time.",
+      "Fixed: recruitments done by auto-farm now show up on the Recruitment page, with the Top Operator warning if one appears. Before, only recruitments started on that page did.",
+      "Fixed: after the app restarted, a new recruitment could be added to an old one's results on the Recruitment page. Each run now gets its own."
+    ]
+  },
+  {
     "version": "2.4.1",
     "date": "2026-12-17",
     "items": [

@@ -69,6 +69,7 @@ It adds a Start menu shortcut (and a Desktop one if you tick it), and an uninsta
 
 **Updating:** *Settings → Updates → Update*. The app then shows what's new.
 - **Kept:** your settings, plans, scans and logs.
+- **MAA itself:** every 12 hours the app looks for a new stable MAA version. If there is one, it asks *Update MAA* or *Not now*. It never installs one without asking. Game updates sometimes need a newer MAA.
 - **Channel:** *Stable* is for everyone. *Testing* gets new features first and may have bugs.
 - **Without the button:** download the newest setup file or ZIP and install it over the old folder.
 
@@ -108,7 +109,7 @@ The Today bar counts the Annihilation runs done through this app this week (5 fu
 
 ### Recruitment rules (MAA's Recruit task)
 - **5★:** if a tag combination guarantees a 5★, it's picked. Otherwise the best combination is picked. The timer is set to 9:00.
-- **Top Operator (6★):** MAA **leaves that slot alone**, so you can pick it yourself. Recruitments started on the Recruitment page also show a warning.
+- **Top Operator (6★):** MAA **leaves that slot alone**, so you can pick it yourself. The log and the Recruitment page show a warning, also when auto-farm did the recruiting.
 - **Robot:** the slot is left alone too.
 - **Finished recruits:** they're collected first.
 - **With Expedited Plans:** once every slot is busy, it finishes one instantly and starts the next, until it has done the number you set.

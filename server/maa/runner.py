@@ -30,6 +30,7 @@ from addons.planner.inventory import save_scan
 from server import sanity as sanity_store
 from server import progress
 
+from . import core_update, events
 from . import tasks as task_builders
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -248,11 +249,19 @@ class Runner:
             self._recruit = rep
         return rep
 
+    @staticmethod
+    def _has_recruit(job: Job) -> bool:
+        """Does this job recruit? (No task list = config/maa/tasks/daily.toml, which may.)"""
+        return job.tasks is None or any(t.get("type") == "Recruit" for t in job.tasks)
+
     def _recruit_line(self, job: Job, line: str) -> None:
         """[ADD-ON] Remember what each recruitment slot showed, and warn about Top Operator."""
         rep = self.recruit_report()
-        if rep.get("job") != job.id:
-            rep = self._recruit = {"job": job.id, "t": time.time(), "slots": [], "warnings": []}
+        # job ids restart at 1 with the panel, so the id alone could match an old report
+        # (older files hold just the id, which never matches)
+        key = f"{job.id}-{job.created}"
+        if rep.get("job") != key:
+            rep = {"job": key, "t": time.time(), "slots": [], "warnings": []}
         changed = False
         if (m := RE_RECRUIT_RESULT.search(line)):
             slot = {"level": len(m.group(1)), "tags": [t.strip() for t in m.group(2).split(",") if t.strip()],
@@ -278,6 +287,7 @@ class Runner:
                 self._say(msg, "WARN")
                 changed = True
         if changed:
+            self._recruit = rep      # only now: a run that saw no slots keeps the last report
             rep["t"] = time.time()
             try:
                 RECRUIT_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -486,6 +496,14 @@ class Runner:
             raise RuntimeError("Another MAA run is already going (scheduled daily or a terminal). "
                                "Wait for it to finish or stop it first.")
 
+        if job.kind == core_update.KIND or core_update.needs_repair():
+            self._update_maa(job)
+            if self._stop_requested:
+                job.state = "stopped"
+                return
+            if job.kind == core_update.KIND:
+                return
+
         # [ADD-ON] emulator
         job.step = "Starting emulator"
         self._changed()
@@ -512,6 +530,36 @@ class Runner:
             self._run_steps(job)
         finally:
             watcher.stop()
+
+    def _update_maa(self, job: Job) -> None:
+        """[ADD-ON] Install the newest MAA: the job you get by answering "Update" (kind maaupdate),
+        or finishing such an update that was cut off, before the next job."""
+        job.step = "Updating MAA"
+        self._changed()
+        start = time.time()
+        ok = core_update.install(lambda cmd: self._run_update(job, cmd), self._say, lambda: self._stop_requested)
+        events._core_version = None              # which event stages MAA knows depends on it
+        self._emit({"type": "maa_update"})
+        if job.started:
+            job.started += time.time() - start   # a slow download isn't a stuck job
+        if job.kind == core_update.KIND and not self._stop_requested:
+            job.state = "done" if ok else "failed"
+            job.message = "Finished" if ok else "The update didn't work, MAA stays on the old version"
+
+    def _run_update(self, job: Job, cmd: list[str]) -> int:
+        LOG_DIR.mkdir(exist_ok=True)
+        stamp = time.strftime("%Y-%m-%d_%H-%M-%S")
+        with open(LOG_DIR / f"panel-{job.id}-{stamp}-maa-update.log", "ab") as lf:
+            proc = subprocess.Popen(cmd, stdout=lf, stderr=subprocess.STDOUT, cwd=ROOT,
+                                    env=os.environ.copy(), creationflags=NO_WINDOW)
+            with self._lock:
+                self._proc = proc                # the Stop button works here too
+            try:
+                return proc.wait(timeout=core_update.LIMIT)
+            except subprocess.TimeoutExpired:
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                               capture_output=True, creationflags=NO_WINDOW)
+                return proc.wait() or 1
 
     def _ad_watcher(self, st):
         """[ADD-ON] Taps the X on ads some setups draw over the game, for the whole job."""
@@ -676,7 +724,7 @@ class Runner:
             return
         text = RE_LEVEL.sub("", line).strip() if m else line
         changed = False
-        if job.kind == "recruit" and "Recruit" in line:
+        if "Recruit" in line and self._has_recruit(job):
             self._recruit_line(job, line)
         if (s := RE_SANITY.search(line)):
             job.sanity = f"{s.group(1)}/{s.group(2)}"

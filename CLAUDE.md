@@ -43,7 +43,8 @@ A desktop app that runs Arknights **Global/EN** dailies through **MAA (maa-cli)*
 - **Not in git:** `tools/`, `.venv/`, `data/`, `logs/` and `config/*.toml`. `setup.ps1` downloads the tools on a fresh clone.
 
 ## Useful facts
-- **MAA:** maa-cli 0.7.8 with MaaCore 6.23.1.
+- **MAA:** maa-cli 0.7.8 with MaaCore 6.23.5 (the game's 2026-12-17 multi-run list needs 6.23.5 or newer).
+  - New MaaCore versions: `server/maa/core_update.py` checks every 12 h and the app asks first. Never install one without the user's yes.
   - Its data is under `tools/maa-data` and is refreshed with `maa hot-update` before every job.
   - Recruitment tags come from MAA's `global/YoStarEN` recruitment data.
 - **Emulator:** MuMu runs at 1920×1080, ADB address `127.0.0.1:16384`. The formation tapper's positions are for 1920×1080 and get scaled.
